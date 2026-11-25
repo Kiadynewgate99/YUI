@@ -1,0 +1,9 @@
+{
+  "id": "vehicle_unavailable_maintenance",
+  "label": "Maintenance préventive longue",
+  "description": "Le véhicule 5 est indisponible pendant une fenêtre de maintenance.",
+  "vehicle_id": 5,
+  "start": "2026-11-24T08:00:00",
+  "end": "2026-11-24T15:00:00",
+  "expected_effect": "Lister les trajets traversant la fenêtre de maintenance."
+}

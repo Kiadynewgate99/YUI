@@ -1,0 +1,9 @@
+{
+  "id": "vehicle_unavailable_peak",
+  "label": "Indisponibilité en heure de pointe",
+  "description": "Un véhicule est indisponible pendant la pointe du matin.",
+  "vehicle_id": 2,
+  "start": "2026-11-24T07:00:00",
+  "end": "2026-11-24T10:00:00",
+  "expected_effect": "Signaler les trajets du véhicule 2 qui chevauchent la période."
+}

@@ -1,0 +1,9 @@
+{
+  "id": "vehicle_unavailable_evening",
+  "label": "Panne pendant la pointe du soir",
+  "description": "Le véhicule 4 est retiré du service sur la fin de journée.",
+  "vehicle_id": 4,
+  "start": "2026-11-24T16:30:00",
+  "end": "2026-11-24T19:30:00",
+  "expected_effect": "Mesurer les trajets planifiés impactés sans les annuler."
+}
