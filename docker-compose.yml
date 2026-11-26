@@ -1,0 +1,21 @@
+services:
+  mysql:
+    image: mysql:8
+    container_name: yui-mysql
+    environment:
+      MYSQL_DATABASE: utas
+      MYSQL_USER: yui
+      MYSQL_PASSWORD: ${UTAS_DB_PASSWORD:-yui_dev}
+      MYSQL_ROOT_PASSWORD: ${UTAS_DB_ROOT_PASSWORD:-root_dev}
+    ports:
+      - "${UTAS_DB_PORT:-3306}:3306"
+    volumes:
+      - yui_mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${UTAS_DB_ROOT_PASSWORD:-root_dev}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  yui_mysql_data:
