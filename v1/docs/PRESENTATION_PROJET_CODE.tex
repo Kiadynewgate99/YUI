@@ -1,0 +1,219 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\setbeamercolor{structure}{fg=graphite}
+\setbeamercolor{frametitle}{fg=graphite,bg=orYui!25}
+
+\newcommand{\mention}[1]{\texttt{#1}}
+\newcommand{\speaker}[1]{\note{\textbf{Dire~:} #1}}
+
+\title{Yui : Urban Transport Analytics System}
+\subtitle{Pr\'esenter le projet V1 et son code : du cahier des charges \`a la d\'emo MySQL}
+\author{Projet L2 SIO : Analyse et gestion des transports urbains}
+\date{10 d\'ecembre 2026}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\speaker{Bonjour. Je pr\'esente Yui, une application desktop de gestion d'un r\'eseau de transport urbain. Choix central du projet~: la V1 est construite exactement comme le cahier des charges l'exige : MySQL d'abord : puis seulement viennent les extensions.}
+\end{frame}
+
+\begin{frame}{Le probl\`eme de d\'epart}
+\begin{itemize}
+  \item Dans les villes malgaches comme ailleurs~: \textbf{embouteillages, retards, horaires irr\'eguliers, v\'ehicules indisponibles, incidents}.
+  \item Un responsable de r\'eseau doit pouvoir r\'epondre en quelques secondes~:
+  \begin{itemize}
+    \item Quelles lignes sont en retard, et de combien~?
+    \item Quels v\'ehicules posent probl\`eme~?
+    \item Que se passe-t-il si ce v\'ehicule tombe en panne demain matin~?
+  \end{itemize}
+  \item R\'eponse du projet~: \textbf{une application desktop Python/PyQt, des donn\'ees fictives mais coh\'erentes, et des calculs explicables}.
+\end{itemize}
+\speaker{Insister sur le mot explicable~: chaque alerte affiche sa r\`egle et sa valeur. Aucune bo\^ite noire dans la V1.}
+\end{frame}
+
+\begin{frame}{Ce que le cahier des charges impose}
+\begin{itemize}
+  \item \textbf{9 modules~:} lignes, arr\^ets, v\'ehicules, trajets, incidents, analyse des retards, anomalies, tableau de bord, simulation.
+  \item \textbf{Base MySQL \`a 6 tables}, cl\'es \'etrang\`eres, requ\^etes param\'etr\'ees.
+  \item \textbf{Architecture MVC}~: SQL et calculs dans le mod\`ele, jamais dans les \'ecrans.
+  \item \textbf{12 tests obligatoires} + crit\`ere de r\'eussite~: \og les donn\'ees sont enregistr\'ees durablement dans MySQL\fg{}.
+  \item Consigne finale~: \emph{moins d'\'ecrans, mais fiables et explicables.}
+\end{itemize}
+\speaker{Le jury n'a pas besoin de tout le sujet~: montrez que chaque exigence a un endroit dans le code. La table de correspondance est dans la documentation V1.}
+\end{frame}
+
+\begin{frame}{La cha\^ine de versions : dans cet ordre}
+\begin{center}
+\footnotesize
+\begin{tikzpicture}[>=Stealth, node distance=8mm,
+  boite/.style={draw, rounded corners=4pt, align=center, inner sep=5pt, text width=4.2cm}]
+\node[boite] (mysql) {\textbf{MySQL}\\6 tables + seed 7 jours};
+\node[boite, right=12mm of mysql] (v1) {\textbf{V1 : ce sprint}\\9 modules, dashboard, anomalies, simulation};
+\node[boite, right=12mm of v1] (v2) {\textbf{V2 : ensuite}\\graphe, Dijkstra sur la m\^eme base};
+\draw[->,thick] (mysql) -- (v1); \draw[->,thick] (v1) -- (v2);
+\node[boite, below=of v2] (v3) {\textbf{V3 : ensuite}\\pr\'ediction entra\^in\'ee sur ces tables};
+\draw[->,thick] (v2) -- (v3);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+  \item R\`egle d'or du planning~: \textbf{V1 fonctionne avant V2, V2 avant V3}.
+  \item Chaque version \emph{relit} les donn\'ees de la pr\'ec\'edente : jamais de copie recod\'ee en dur.
+\end{itemize}
+\speaker{Formule \`a dire telle quelle~: MySQL d'abord, parce que c'est le crit\`ere de r\'eussite du sujet. Le graphe V2 et le ML V3 ne sont int\'egr\'es que lorsque la gate pr\'ec\'edente est verte.}
+\end{frame}
+
+\begin{frame}{Architecture en 10 secondes}
+\begin{center}
+\footnotesize
+\begin{tikzpicture}[>=Stealth, node distance=8mm,
+  boite/.style={draw, rounded corners=4pt, align=center, inner sep=5pt, text width=4.6cm}]
+\node[boite] (view) {\textbf{VIEW} : \mention{app.py}, dialogs, graphiques};
+\node[boite, below=of view] (ctrl) {\textbf{CONTROLLER} : \mention{AppController}, seuils, filtres};
+\node[boite, below=of ctrl] (model) {\textbf{MODEL} : r\`egles RG, calculs, persistance};
+\node[boite, below=of model] (db) {\textbf{MySQL \mention{utas}} : utilisateur \mention{yui}};
+\draw[->,thick] (view) -- (ctrl); \draw[->,thick] (ctrl) -- (model); \draw[->,thick] (model) -- (db);
+\end{tikzpicture}
+\end{center}
+\begin{itemize}
+  \item Protocole d'\'ecriture~: \textbf{valider $\rightarrow$ \'ecrire en SQL param\'etr\'e $\rightarrow$ relire la base}.
+  \item Cons\'equence~: ce qui s'affiche est toujours ce que MySQL contient.
+\end{itemize}
+\speaker{Si on vous demande o\`u est le SQL~: uniquement dans model/ et connection.py. Si on vous demande o\`u sont les calculs~: dans le mod\`ele. La vue ne fait qu'appeler.}
+\end{frame}
+
+\begin{frame}{La base MySQL en pratique}
+\begin{itemize}
+  \item \textbf{6 tables~:} \mention{Lignes}, \mention{Arrets}, \mention{Ligne\_Arrets}, \mention{Vehicules}, \mention{Trajets}, \mention{Incidents} : FK, UNIQUE, CHECK, index.
+  \item Utilisateur applicatif \textbf{\mention{yui}}, privil\`eges limit\'es \`a la base : jamais root depuis l'app.
+  \item Seed fictif~: \textbf{4 lignes, 12 arr\^ets, 6 v\'ehicules, 30 trajets sur 7 jours, 5 incidents}.
+  \item Lancement reproductible~:
+\end{itemize}
+\begin{center}\small\mention{docker compose up -d} $\rightarrow$ \mention{scripts/init\_db.py} $\rightarrow$ \mention{scripts/seed\_db.py} $\rightarrow$ \mention{python3 -m v1.app}
+\end{center}
+\speaker{Montrez les comptes par SQL en direct si la confiance manque~: SELECT COUNT(*) sur les six tables donne 4, 12, 6, 30, 5. C'est votre preuve la plus courte.}
+\end{frame}
+
+\begin{frame}{D\'emo 1 : le tableau de bord}
+\begin{center}
+\includegraphics[width=0.76\textwidth]{../screenshots/v1-dashboard.png}
+\end{center}
+\speaker{Points \`a montrer en 30 secondes~: les 8 KPI, puis la p\'eriode 24--30/11, puis les barres par ligne : de 2,2 a 18,5 min selon les lignes. Ce sont les vrais retards moyens calcul\'es en base, pas des valeurs dessin\'ees.}
+\end{frame}
+
+\begin{frame}{D\'emo 2 : filtrer \emph{et} cr\'eer}
+\begin{enumerate}
+  \item Filtrer au 25/11~: les KPI passent \`a 5 trajets / 4 r\'ealis\'es / 1 annul\'e, retard moyen 21~min : et le graphique suit, toujours.
+  \item Aller dans \og Gestion des lignes\fg{}~: cr\'eer la ligne L99.
+  \item Revenir au dashboard~: elle est l\`a, parce qu'elle est \textbf{en MySQL}, pas en m\'emoire.
+  \item Provoquer un refus~: m\^eme code L99 $\rightarrow$ \og RG-LIG-01\fg{}~; v\'ehicule en maintenance sur un trajet $\rightarrow$ \og RG-VEH-03\fg{}.
+\end{enumerate}
+\speaker{C'est le moment de convaincre~: filtrez, cr\'eez, refusez. Trois gestes qui prouvent persistance, calcul et r\`egles en moins d'une minute.}
+\end{frame}
+
+\begin{frame}{Les r\`egles m\'etier sont le c\oe ur du projet}
+\begin{itemize}
+  \item Chaque r\`egle a un code~: \mention{RG-LIG-01} (code unique), \mention{RG-TRA-02} (chevauchement), \mention{RG-VEH-03} (v\'ehicule affectable)\dots
+  \item Contr\^ole en Python \emph{avant} l'\'ecriture (message p\'edagogique) \textbf{et} contraintes SQL \emph{apr\`es} (FK/UNIQUE/CHECK) : double d\'efense.
+  \item Anomalies explicables~: RG-ANO-01 (dur\'ee anormale), RG-ANO-02 (retard majeur), RG-ANO-03 (r\'ecurrence).
+  \item Sur le seed~: 9 alertes, dont le trajet~11 \`a la fois trop long ($+28$) et trop tardif ($+31$).
+\end{itemize}
+\speaker{Exemple \`a raconter~: le trajet 11. Deux r\`egles, deux messages, deux seuils diff\'erents : votre d\'etecteur explique au lieu de juste compter.}
+\end{frame}
+
+\begin{frame}{Simulation~: pr\'evoir sans casser}
+\begin{itemize}
+  \item Choisir un v\'ehicule et une p\'eriode $\rightarrow$ les trajets impact\'es s'affichent \textbf{en violet, s\'epar\'es du r\'eel}.
+  \item Exemple du seed~: VH-202 indisponible le 24/11 de 07:00 \`a 10:00 $\rightarrow$ trajet~8 impact\'e.
+  \item \textbf{Z\'ero \'ecriture en base} : prouv\'e par test (comptages SQL inchang\'es avant/apr\`es).
+  \item Les hypoth\`eses sont affich\'ees \`a l'\'ecran, comme l'exige le cahier (RG-SIM-01 \`a 04).
+\end{itemize}
+\speaker{Insistez sur la s\'eparation visuelle~: violet = hypoth\`ese, neutre = historique. Et sur la preuve~: les comptages SQL avant/apr\`es simulation.}
+\end{frame}
+
+\begin{frame}{Tour du code en 3 fichiers}
+\begin{center}\small
+\begin{tabular}{@{}p{4.4cm}p{8.4cm}@{}}
+\toprule
+\textbf{Fichier} & \textbf{Ce que vous montrez} \\
+\midrule
+\mention{model/service.py} & les r\`egles + les formules : le cerveau, testable sans interface \\
+\mention{model/mysql\_repository.py} & \mention{init\_schema}, le seed, les requ\^etes param\'etr\'ees, le reload \\
+\mention{controllers/app\_controller.py} & la couture~: seuils, filtres, message renvoy\'e \`a la vue \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item Le reste suit le m\^eme patron~: \mention{charts.py} (graphiques calcul\'es), \mention{forms.py} (saisie valid\'ee), \mention{app.py} (affichage seulement).
+  \item Documentation compl\`ete du code~: \mention{DOCUMENTATION\_TECHNIQUE.pdf} (\S15 explique chaque fonction).
+\end{itemize}
+\speaker{Ouvrez service.py en premier, pas app.py. Le jury doit voir les r\`egles avant les boutons. Terminez par le repository MySQL~: une requ\^ete param\'etr\'ee suffit \`a prouver la persistance.}
+\end{frame}
+
+\begin{frame}{Tests~: la preuve, pas la promesse}
+\begin{itemize}
+  \item \textbf{12 tests obligatoires du cahier des charges} $\rightarrow$ tests nomm\'es un par un dans la documentation.
+  \item Au total~: \textbf{30 tests unitaires} (sans base, moins d'une seconde) + \textbf{8 tests d'int\'egration MySQL} sur base jetable \mention{utas\_test}.
+  \item Commandes~: \mention{pytest -q} et, pour MySQL, \mention{UTAS\_TEST\_MYSQL=1} puis \mention{pytest v1/tests/test\_mysql\_repository.py -q}.
+  \item La simulation sans mutation et la d\'esactivation sans perte d'historique sont test\'ees, pas affirm\'ees.
+\end{itemize}
+\speaker{Lancez pytest en direct si le temps le permet~: 30 passed en une seconde convainc plus qu'un long discours.}
+\end{frame}
+
+\begin{frame}{Limites assum\'ees et suite annonc\'ee}
+\begin{itemize}
+  \item \textbf{V2}~: le graphe existe (\mention{graph.py}, Dijkstra correct) mais lit encore un graphe de d\'emonstration~; prochaine gate~: le construire depuis \mention{Ligne\_Arrets} et les trajets MySQL.
+  \item \textbf{V3}~: g\'en\'eration synth\'etique seed\'ee et baseline r\'eelles~; prochaine gate~: features issues des tables, mod\`eles entra\^in\'es et mesur\'es.
+  \item \textbf{\'Echelle actuelle~:} reload complet par \'ecriture, connexion par op\'eration : assum\'e et document\'e (volume de d\'emonstration).
+\end{itemize}
+\speaker{Ne cachez pas les limites~: nommez-les avant le jury. Une limite comprise et dat\'ee vaut mieux qu'une d\'ecouverte en questions.}
+\end{frame}
+
+\begin{frame}{Conclusion}
+\begin{itemize}
+  \item \textbf{MySQL est la v\'erit\'e}~: l'\'ecran ne fait que le relire.
+  \item \textbf{Le mod\`ele d\'ecide}~: r\`egles RG, calculs, d\'etection d'anomalies, simulation sans \'ecriture.
+  \item \textbf{La vue ob\'eit}~: filtrer, afficher, demander : jamais calculer ni \'ecrire en SQL.
+  \item Prochaine \'etape~: brancher V2 puis V3 sur cette m\^eme base, dans cet ordre.
+\end{itemize}
+\vspace{6pt}
+\centerline{\textbf{Questions~?}}
+\speaker{Terminez par la phrase de synth\`ese~: la V1 du cahier des charges tient sur MySQL, et les versions suivantes s'appuieront dessus sans recopier une seule donn\'ee.}
+\end{frame}
+
+\begin{frame}{Annexe : script de d\'emo (10 min)}
+\begin{enumerate}
+  \item \textbf{(1 min)} \mention{docker compose up -d}, \mention{init\_db}, \mention{seed\_db}, comptes SQL 12/24/12/60/12.
+  \item \textbf{(2 min)} Dashboard~: KPI, p\'eriode 24--30/11, barres par ligne.
+  \item \textbf{(2 min)} Filtre 25/11 (KPI + courbe qui suivent), puis filtre ligne L01.
+  \item \textbf{(2 min)} Cr\'eer une ligne, la retrouver apr\`es rechargement~; provoquer RG-LIG-01.
+  \item \textbf{(1 min)} Planifier un trajet en conflit $\rightarrow$ RG-TRA-02.
+  \item \textbf{(1 min)} Anomalies~: raconter le trajet~11 (RG-ANO-01 + 02).
+  \item \textbf{(1 min)} Simulation VH-202 $\rightarrow$ trajet~8~; v\'erifier les comptages inchang\'es.
+\end{enumerate}
+\speaker{Chronom\'etrez avant le jour J. Si une \'etape casse, passez directement \`a la suivante~: chaque \'etape est ind\'ependante, l'histoire reste coh\'erente.}
+\end{frame}
+
+\begin{frame}{Annexe : si la d\'emo casse}
+\begin{itemize}
+  \item \textbf{MySQL injoignable~:} le splash affiche la marche \`a suivre : relancer \mention{docker compose up -d}, v\'erifier \mention{UTAS\_DB\_PORT} (3306) et le mot de passe \mention{yui}.
+  \item \textbf{Base vide~:} \mention{python3 scripts/seed\_db.py} (seed si vide) : jamais de repli fant\^ome.
+  \item \textbf{Environnement propre~:} variables export\'ees dans le shell (\mention{export UTAS\_DB\_USER=yui} \dots) avant de lancer.
+  \item \textbf{Plan B~:} captures clair/sombre dans \mention{v1/screenshots/} + \mention{pytest -q} en direct~: la preuve tient sans l'interface.
+\end{itemize}
+\speaker{Le plan B est votre assurance~: captures \`a jour et tests verts d\'emontrables suffisent \`a d\'efendre le projet m\^eme sans d\'emo live.}
+\end{frame}
+
+\end{document}

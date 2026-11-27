@@ -1,0 +1,318 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage[left=2.2cm,right=2.2cm,top=2.4cm,bottom=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{titlesec}
+
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\definecolor{lilas}{HTML}{6D28D9}
+\definecolor{rouge}{HTML}{B91C1C}
+\definecolor{vert}{HTML}{166534}
+\definecolor{orange}{HTML}{9A3412}
+\definecolor{grisclair}{HTML}{F1EEE9}
+
+\hypersetup{colorlinks=true,linkcolor=graphite,urlcolor=lilas,
+  pdftitle={Yui V1 -- Aleas de code et leurs solutions (facile a enfer)},
+  pdfauthor={Aleas de code Yui V1}}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.15}
+\titleformat{\section}{\normalfont\Large\bfseries\raggedright}{\thesection\quad}{0em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\raggedright}{\thesubsection\quad}{0em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\emergencystretch}{3em}
+\sloppy
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,rulecolor=\color{gray!40},
+  backgroundcolor=\color{grisclair},columns=fixed,xleftmargin=4pt}
+
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Yui V1 : Al\'eas de code et solutions}
+\fancyhead[R]{\small Facile $\rightarrow$ Enfer}
+\fancyfoot[C]{\small Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\mention}[1]{\texttt{#1}}
+\newcommand{\facile}{\colorbox{green!15}{\textbf{Facile}}}
+\newcommand{\moyen}{\colorbox{orange!18}{\textbf{Moyen}}}
+\newcommand{\difficile}{\colorbox{red!14}{\textbf{Difficile}}}
+\newcommand{\enfer}{\colorbox{purple!18}{\textbf{Enfer}}}
+
+\title{\textbf{Yui V1 : Al\'eas de code et leurs solutions\\[4pt]
+\large Les pi\`eges r\'eels du projet, class\'es de facile \`a enfer : sympt\^ome, cause, solution, test}}
+\author{Retour d'exp\'erience technique : chaque al\'ea est observ\'e dans ce d\'ep\^ot ou dans son historique}
+\date{10 d\'ecembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent\textbf{R\'esum\'e.} Ce document catalogue les al\'eas (bugs, pi\`eges, zones fragiles) rencontr\'es
+dans le code V1 : y compris ceux d\'ej\`a corrig\'es pendant la refonte MySQL, cit\'es comme
+pr\'ec\'edents : class\'es en quatre niveaux de difficult\'e~: \textbf{Facile} (une ligne \`a changer),
+\textbf{Moyen} (un contrat \`a durcir), \textbf{Difficile} (un protocole \`a repenser), \textbf{Enfer}
+(une propri\'et\'e \`a garantir malgr\'e la concurrence et les pannes). Chaque entr\'ee donne le
+sympt\^ome observable, la cause dans le code (fichier~:fonction), l'impact, la \textbf{solution}
+(code \`a l'appui) et le \textbf{test de pr\'evention} qui emp\^eche la r\'egression. L'ordre de lecture
+est celui de la gravit\'e croissante~; les al\'eas \og Enfer\fg{} sont ceux qu'un jury exigeant
+poserait en questions.
+ \textbf{Mise \`a jour du 11 d\'ecembre 2026~:} ic\^ones renomm\'ees \mention{yui-*}, simulation corrig\'ee (bouton Save), analyse des lignes en \mention{pandas}, durcissements transactionnels et garde-fous, pied de sidebar et bulle source retires, insights categorises en Top 3 par domaine sous le titre Podium des retards (podium graphique), marque YUI sur toute l'interface, export CSV corrige, graphiques dynamiques selon le nombre de lignes, disposition responsive et transitions nettoyees.
+\end{abstract}
+
+\tableofcontents
+\vspace{8pt}
+
+\begin{center}\small
+\begin{tabular}{@{}p{2.2cm}p{9.8cm}p{2.6cm}@{}}
+\toprule
+\textbf{Niveau} & \textbf{Id\'ees directrices} & \textbf{Entr\'ees} \\
+\midrule
+\facile & configuration, formats, signaux Qt, captures & F1 \`a F5 \\
+\moyen & contrats d'erreurs, identifiants, th\`eme global, config fig\'ee & M1 \`a M6 \\
+\difficile & transactions multi-requ\^etes, miroir p\'erim\'e, copies partag\'ees & D1 \`a D5 \\
+\enfer & concurrence multi-instances, injection d'identifiant, base de test destructrice, splash zombie & H1 \`a H6 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Facile : une ligne \`a changer}
+
+\subsection{F1 : \mention{Access denied} au premier lancement}
+\textbf{Sympt\^ome~:} le splash affiche \og MySQL injoignable\dots (1045, Access denied for user 'yui')\fg.\\
+\textbf{Cause~:} \mention{v1/db/connection.py}~:\mention{connect\_mysql} : serveur local sans l'utilisateur \mention{yui}, ou mot de passe diff\'erent de \mention{UTAS\_DB\_PASSWORD}.\\
+\textbf{Solution~:} cr\'eer l'utilisateur (SQL de la doc V1 \S4.1) ou passer par Docker~; ne jamais coder le mot de passe en dur ni retomber en SQLite muet.
+\begin{lstlisting}[language=bash]
+CREATE USER IF NOT EXISTS 'yui'@'127.0.0.1' IDENTIFIED BY 'yui_dev';
+GRANT ALL PRIVILEGES ON utas.* TO 'yui'@'127.0.0.1';
+\end{lstlisting}
+\textbf{Pr\'evention~:} test d'int\'egration \mention{test\_mysql\_repository} ex\'ecut\'e avec l'utilisateur \mention{yui}~; \mention{.env.example} \`a jour.
+
+\subsection{F2 : Dates affich\'ees en format am\'ericain (\og 11/24/26 \fg)}
+\textbf{Sympt\^ome~:} les \mention{QDateEdit} du dashboard montrent mois/jour alors que l'\'ecran est en fran\c cais.\\
+\textbf{Cause~:} format par d\'epart de locale Qt, pas celui de l'application.\\
+\textbf{Solution~:} \mention{widget.setDisplayFormat('dd/MM/yyyy')} \`a la cr\'eation des deux \'editeurs.\\
+\textbf{Pr\'evention~:} revue visuelle de la capture du dashboard (contr\^ole de checklist).
+
+\subsection{F3 : Signal Qt inexistant~: le splash se fige sans fen\^etre}
+\textbf{Sympt\^ome~:} au d\'emarrage, le splash reste \`a l'\'ecran, aucune fen\^etre ne s'ouvre, aucun message.\\
+\textbf{Cause~:} \mention{app.py} branchait \mention{currentDateChanged} sur un \mention{QDateEdit} : ce signal n'existe pas (\mention{AttributeError})~; l'exception \'etait attrap\'ee par \mention{\_create\_window} du splash, qui affichait l'erreur\dots{} mais la capture automatis\'ee attendait un \mention{ready} jamais \'emis.\\
+\textbf{Solution~:} brancher le vrai signal \mention{dateChanged(QDate)} : et, en d\'epannage, lire le message du splash avant de relancer.
+\begin{lstlisting}
+date_edit.dateChanged.connect(lambda *_: self._apply_filters())
+\end{lstlisting}
+\textbf{Pr\'evention~:} test de fum\'ee UI offscreen qui instancie \mention{MainWindow} et ouvre les 9 modules (c'est ce test manuel qui a r\'ev\'el\'e le bug).
+
+\subsection{F4 : Capture d'\'ecran toute noire au d\'emarrage}
+\textbf{Sympt\^ome~:} le PNG captur\'e juste apr\`es \mention{show\_module} est noir ou \`a moiti\'e fondu.\\
+\textbf{Cause~:} l'effet d'opacit\'e d'entr\'ee (fade 220~ms d\`es 0) est en cours au moment du \mention{grab()}.\\
+\textbf{Solution~:} capture apr\`es le fade (d\'elai 260--350~ms), comme le fait \mention{on\_ready} de \mention{main()}.\\
+\textbf{Pr\'evention~:} proc\'edure de capture document\'ee (d\'elai syst\'ematique) + v\'erification visuelle du PNG produit.
+
+\subsection{F5 : Doublon de code de ligne accept\'e par le dialog, refus\'e ensuite}
+\textbf{Sympt\^ome~:} l'utilisateur remplit le formulaire, clique Enregistrer, et ne re\c coit qu'un warning : impression de \og perte de saisie\fg.\\
+\textbf{Cause~:} \mention{LineFormDialog.\_validate} ne contr\^ole que les champs vides et d\'epart$\neq$arriv\'ee~; l'unicit\'e (RG-LIG-01) n'est v\'erieable que contre la base, dans \mention{validate\_line}.\\
+\textbf{Solution (assum\'ee)~:} conserver la double validation en expliquant le refus (\mention{\_run\_crud} affiche le message RG) : ou pr\'e-remplir un code propos\'e libre. Ce qui serait faux~: valider l'unicit\'e dans la vue contre une copie p\'erim\'ee des donn\'ees.\\
+\textbf{Pr\'evention~:} \mention{test\_duplicate\_line\_rejected} (unitaire + int\'egration).
+
+\section{Moyen : un contrat \`a durcir}
+
+\subsection{M1 : \mention{StopIteration} au lieu d'un message m\'etier}
+\textbf{Sympt\^ome~:} cr\'eer un trajet pour un v\'ehicule ou une ligne inconnus crashe l'action (et, hors UI, fait \'echouer le test en erreur incompr\'ehensible).\\
+\textbf{Cause~:} \mention{next(v for v in ...)} sans d\'efaut dans \mention{validate\_trip}/\mention{anomalies} (ancien code).\\
+\textbf{Solution~:} recherches avec d\'efaut \mention{None} + refus cod\'e explicite~; incident orphelin ignor\'e dans les comptages.
+\begin{lstlisting}
+vehicle = next((v for v in self.vehicles if v.id == trip.vehicle_id), None)
+if vehicle is None: raise ValueError('RG-VEH-01 : vehicule inconnu.')
+\end{lstlisting}
+\textbf{Pr\'evention~:} \mention{test\_unknown\_vehicle\_is\_value\_error\_not\_stop\_iteration}.
+
+\subsection{M2 : Identifiant~0 ins\'er\'e en base, objet introuvable ensuite}
+\textbf{Sympt\^ome~:} cr\'eer un trajet depuis le formulaire (id~0) plante apr\`es l'INSERT~: \og trajet introuvable\fg.\\
+\textbf{Cause~:} MySQL traite \mention{id=0} en AUTO\_INCREMENT (il attribue un vrai id, inconnu du code)~; le \mention{create\_trip} cherchait ensuite \mention{t.id == 0} dans le miroir reload\'e $\rightarrow$ \mention{StopIteration}.\\
+\textbf{Solution~:} attribuer l'id \emph{avant} l'INSERT, dans le repository (m\'emoire et MySQL)~
+\begin{lstlisting}
+if trip.id <= 0 or any(t.id == trip.id for t in self.trips):
+    trip = replace(trip, id=self._next_id(self.trips))
+\end{lstlisting}
+\textbf{Pr\'evention~:} le test d'int\'egration \mention{test\_create\_vehicle\_and\_trip} cr\'ee un trajet id~0-like via l'API et le relit.
+
+\subsection{M3 : Violations SQL non traduites~: le crash plut\^ot que le message}
+\textbf{Sympt\^ome~:} une contrainte MySQL touch\'ee malgr\'e la validation (course, insertion externe) l\`eve \mention{mysql.connector.Error} : \mention{\_run\_crud} n'attrape que \mention{ValueError}~: la fen\^etre plante au lieu d'expliquer.\\
+\textbf{Cause~:} \mention{app.py:\_run\_crud} ne convertit que les refus m\'etier.\\
+\textbf{Solution~:} autour de chaque \'ecriture, mapper les codes SQL~: 1062 (doublon) $\rightarrow$ \og d\'ej\`a existant\fg, 1452 (FK) $\rightarrow$ \og r\'ef\'erence inexistante\fg, 2003 $\rightarrow$ \og serveur injoignable\fg.
+\begin{lstlisting}
+except mysql.connector.Error as exc:
+    QMessageBox.warning(self, 'Base de donnees', f'Operaton refusee par MySQL : {exc}')
+\end{lstlisting}
+\textbf{Pr\'evention~:} test d'int\'egration for\c cant une violation SQL directe (INSERT doublon) et v\'erifiant le type d'erreur remont\'e.
+
+\subsection{M4 : Configuration fig\'ee \`a l'import}
+\textbf{Sympt\^ome~:} on change \mention{UTAS\_DB\_PORT} dans le shell, l'app relanc\'ee depuis le m\^eme terminal utilise toujours l'ancienne valeur.\\
+\textbf{Cause~:} \mention{config.py} lit l'environnement \`a l'import du module, une seule fois par processus.\\
+\textbf{Solution retenue~:} documenter \og red\'emarrage requis \fg~; \`a terme, une fonction \mention{load\_config()} relue au d\'emarrage du splash.\\
+\textbf{Pr\'evention~:} la doc d'exploitation impose l'ordre \og exporter puis lancer \fg.
+
+\subsection{M5 : Couleurs de graphiques fig\'ees au th\`eme de cr\'eation}
+\textbf{Sympt\^ome~:} apr\`es bascule clair/sombre, les courbes gardent les anciennes couleurs jusqu'au prochain changement de page.\\
+\textbf{Cause~:} les canvas Matplotlib capturent \mention{COLORS} \`a la cr\'eation ~; Qt ne repeint pas l'int\'erieur d'une figure.\\
+\textbf{Solution actuelle~:} reconstruire la page au toggle (\mention{toggle\_theme} $\rightarrow$ \mention{show\_module(courant)}) : correct, mais coupl\'e au co\^ut de reconstruction.\\
+\textbf{Pr\'evention~:} captures des deux th\`emes v\'erifi\'ees visuellement \`a chaque refonte.
+
+\subsection{M6 : Identifiants d'arr\^ets par compteur sur liste}
+\textbf{Sympt\^ome~:} apr\`es des insertions SQL manuelles avec des ids non s\'equentiels, la cr\'eation d'un arr\^et dans l'app peut viser un id d\'ej\`a pris.\\
+\textbf{Cause~:} \mention{\_next\_id\_named} calcule \mention{len(stops)+1} sur le miroir : vrai pour le seed et les insertions applicatives, faux en g\'en\'eral.\\
+\textbf{Solution~:} ne pas fournir l'id et relire \mention{cursor.lastrowid} apr\`es INSERT (AUTO\_INCREMENT fait foi)~:
+\begin{lstlisting}
+cur.execute("INSERT INTO Arrets (nom, localisation) VALUES (%s,%s)", (name, loc))
+stop_id = cur.lastrowid
+\end{lstlisting}
+\textbf{Pr\'evention~:} test d'int\'egration avec un id ins\'er\'e hors s\'equence.
+
+\section{Difficile : un protocole \`a repenser}
+
+\subsection{D1 : D\'ecalage d'arr\^ets non transactionnel}
+\textbf{Sympt\^ome~:} une panne (ou un crash) entre le d\'ecalage des ordres et l'insertion du lien laisse la ligne avec un \og trou\fg{} d'ordre, ou un ordre dupliqu\'e rejet\'e \`a mi-chemin.\\
+\textbf{Cause~:} \mention{create\_stop} (MySQL) encha\^ine plusieurs \mention{\_write} : \emph{chacun sa connexion, chacun son commit}~; l'op\'eration m\'etier n'est pas atomique.\\
+\textbf{Solution~:} une seule connexion, une transaction, tous les UPDATE/INSERT, un commit~:
+\begin{lstlisting}
+conn = connect_mysql(cfg)
+try:
+    cur = conn.cursor()
+    for offset, name in reversed(shifting):
+        cur.execute("UPDATE Ligne_Arrets SET ordre=%s WHERE ligne_id=%s AND arret_id=%s",
+                    (offset + 1, line_id, stop_id_of(name)))
+    cur.execute("INSERT INTO Ligne_Arrets VALUES (%s,%s,%s)", (line_id, stop_id, pos))
+    conn.commit()
+except Exception:
+    conn.rollback(); raise
+finally:
+    conn.close()
+\end{lstlisting}
+\textbf{Pr\'evention~:} test d'int\'egration qui provoque une erreur au milieu (ex.~: FK invalide) et v\'erifie l'ordre inchang\'e.
+
+\subsection{D2 : Miroir p\'erim\'e apr\`es modification externe}
+\textbf{Sympt\^ome~:} quelqu'un modifie la base dans un client SQL pendant que l'app tourne~; l'interface continue d'afficher (et de valider contre) l'ancien \'etat jusqu'\`a la prochaine \'ecriture applicative.\\
+\textbf{Cause~:} le miroir n'est recharg\'e qu'apr\`es \emph{nos} \'ecritures (protocole \S2).\\
+\textbf{Solution~:} recharger \`a chaque ouverture de page (co\^ut~: 6 SELECT bulk, n\'egligeable \`a cette \'echelle) ou porter un compteur de version en base.
+\begin{lstlisting}
+def show_module(self, idx):
+    self.controller.repo._load()      # rafraichit depuis MySQL (lecture seule)
+    ...
+\end{lstlisting}
+\textbf{Pr\'evention~:} test manuel document\'e (modification externe $\rightarrow$ Actualiser $\rightarrow$ valeur \`a jour).
+
+\subsection{D3 : Copies partag\'ees dans le sous-repository d'anomalies}
+\textbf{Sympt\^ome~:} aujourd'hui invisible~; demain, si \mention{anomalies()} venait \`a muter son entr\'ee, \mention{alerts()} filtr\'ees corrompraient l'\'etat r\'eel (les listes \mention{lines/vehicles} y sont partag\'ees par r\'ef\'erence).\\
+\textbf{Cause~:} \mention{AppController.alerts} construit un \mention{DemoRepository} par \mention{\_\_new\_\_} avec les m\^emes listes pour lignes/v\'ehicules.\\
+\textbf{Solution~:} faire porter le filtre \`a \mention{anomalies(trips=...)} explicitement, ou copier les listes~:
+\begin{lstlisting}
+subset.lines = list(self.repo.lines)      # copies defensives
+subset.vehicles = list(self.repo.vehicles)
+\end{lstlisting}
+\textbf{Pr\'evention~:} test qui v\'erifie l'\'egalit\'e du miroir avant/apr\`es un \mention{alerts()} filtr\'e.
+
+\subsection{D4 : Retour d'objet apr\`es reload~: \mention{next(...)} fragile}
+\textbf{Sympt\^ome~:} \mention{create\_trip} fait \mention{next(t for t in self.trips if t.id == trip.id)} apr\`es reload~; si une suppression concurrente a retir\'e la ligne entre l'INSERT et le reload, \mention{StopIteration} : apr\`es un commit r\'eussi.\\
+\textbf{Cause~:} le retour est reconstruit \emph{apr\`es coup} sur un \'etat qui ne nous appartient plus enti\`erement.\\
+\textbf{Solution~:} retourner \mention{get\_by\_id(trip.id)} avec erreur m\'etier explicite si absent, ou retourner l'objet construit \`a id connu (l'INSERT explicite le garantit)~:
+\begin{lstlisting}
+created = next((t for t in self.trips if t.id == trip.id), None)
+if created is None: raise ValueError('Trajet enregistre mais illisible : rechargez.')
+\end{lstlisting}
+\textbf{Pr\'evention~:} chemin d'erreur test\'e par simulation (suppression SQL externe entre INSERT et reload : test d'int\'egration durci).
+
+\subsection{D5 : Double cr\'eation par double-clic / double soumission}
+\textbf{Sympt\^ome~:} un double-clic rapide sur Enregistrer cr\'ee parfois deux lignes identiques (si la premi\`ere n'a pas encore recharg\'e le miroir).\\
+\textbf{Cause~:} la validation d'unicit\'e se joue sur le miroir, pas atomiquement avec l'INSERT~; la contrainte UNIQUE MySQL finit par refuser la seconde : mais avec une erreur SQL brute (voir M3), pas un refus propre.\\
+\textbf{Solution~:} l'UNIQUE SQL tranche la course~; il reste \`a traduire l'erreur (M3) et \`a d\'esactiver le bouton d\`es le premier clic (\mention{setEnabled(False)} dans \mention{\_validate} avant \mention{accept()}).\\
+\textbf{Pr\'evention~:} test d'int\'egration de double INSERT concurrent : le second doit \'echouer proprement.
+
+\section{Enfer : garantir malgr\'e la concurrence et les pannes}
+
+\subsection{H1 : Deux instances de l'app cr\'eent des trajets qui se chevauchent}
+\textbf{Sc\'enario~:} deux fen\^etres ouvertes (ou deux postes sur la m\^eme base) planifient chacune un trajet pour le m\^eme v\'ehicule sur le m\^eme cr\'eau. Les deux valident contre leur miroir, les deux INSERT passent~: RG-TRA-02 est viol\'ee \emph{sans qu'aucune variable locale ait tort}.\\
+\textbf{Pourquoi c'est dur~:} la r\`egle de non-chevauchement est une propri\'et\'e d'\textbf{ensemble}~; aucune contrainte CHECK MySQL ne l'exprime.\\
+\textbf{Solution robuste (par ordre de simplicit\'e)~:}
+\begin{enumerate}
+  \item \textbf{Verrouiller dans la transaction~:} \mention{SELECT ... FOR UPDATE} sur la ligne du v\'ehicule, re-v\'erification du chevauchement \emph{dans la m\^eme transaction}, puis INSERT~\; l'autre transaction attend puis \'echoue proprement.
+  \item \textbf{Contrainte d'exclusion~:} table de cr\'eneaux ou index spatial : portable difficile en MySQL classique.
+  \item \textbf{S\'erialiser les \'ecritures~:} une seule instance applicative (verrou fichier/base) : simple, mais refuse le multi-poste.
+\end{enumerate}
+\begin{lstlisting}
+cur.execute("SELECT statut FROM Vehicules WHERE id=%s FOR UPDATE", (vid,))
+rows = cur.execute("SELECT depart_prevu, arrivee_prevue FROM Trajets WHERE vehicule_id=%s", (vid,))
+if any(a < end and start < b for a, b in rows): raise ValueError('RG-TRA-02 ...')
+cur.execute("INSERT INTO Trajets ...")
+\end{lstlisting}
+\textbf{Pr\'evention~:} test de concurrence \`a deux connexions (deux \mention{MySQLRepository}) planifiant le m\^eme cr\'eau.
+
+\subsection{H2 : Le nom de base comme identifiant SQL}
+\textbf{Sc\'enario~:} la cr\'eation de base interpole le nom de base comme identifiant SQL : le seul endroit o\`u une valeur d'environnement devient un identifiant. La regex actuelle borne les caract\`eres autoris\'es, mais tout futur rel\^achement (tiret, point) rouvre l'injection d'identifiant.\\
+\textbf{Solution~:} liste blanche de bases (\mention{utas}, \mention{utas\_test}) plutôt qu'une regex~; quoting MySQL syst\'ematique (doublement des backticks) en d\'efense suppl\'ementaire~; le nom ne vient jamais de l'utilisateur final.\\
+\textbf{Pr\'evention~:} test unitaire refusant \mention{db="x; DROP DATABASE utas"} et \mention{db="a\`b"}.
+
+\subsection{H3 : Base de test destructrice si mal configur\'ee}
+\textbf{Sc\'enario~:} lancer la suite d'int\'egration avec \mention{UTAS\_DB\_NAME=utas} (production) : la fixture rejoue \mention{seed\_database(reset=True)} et \emph{remplace vos donn\'ees}.\\
+\textbf{Cause~:} aucun garde-fou ne relie le reset \`a l'intention de test.\\
+\textbf{Solution~:} interlock explicite dans \mention{seed\_database}~: refuser \mention{reset=True} sauf si la base se termine par \mention{\_test} ou si un flag \mention{UTAS\_ALLOW\_RESET=1} est pos\'e~; la vue, elle, garde sa confirmation modale.
+\begin{lstlisting}
+if reset and not (cfg["database"].endswith("_test") or os.getenv("UTAS_ALLOW_RESET") == "1"):
+    raise RuntimeError("Reset refuse : base de production presumee.")
+\end{lstlisting}
+\textbf{Pr\'evention~:} le test existe d\'ej\`a par construction (il ne tourne que sur \mention{utas\_test})~; ajouter le garde-fou rend l'erreur impossible m\^eme mal configur\'ee.
+
+\subsection{H4 : Splash zombie apr\`es \'echec de d\'emarrage}
+\textbf{Sc\'enario~:} MySQL est injoignable~; le splash affiche l'erreur mais reste \`a l'\'ecran, sans cadre, sans bouton fermer, au premier plan : l'utilisateur doit tuer le processus.\\
+\textbf{Cause~:} \mention{\_create\_window} attrape l'exception et \mention{return}~; rien ne ferme la fen\^etre ni ne rend la main.\\
+\textbf{Solution~:} bouton \og Fermer\fg{} dans le splash en cas d'erreur, ou fermeture automatique apr\`es affichage (~3~s) avec \mention{app.quit()}~:
+\begin{lstlisting}
+self.status.setText(f"Impossible de demarrer : {exc}")
+QTimer.singleShot(4000, QApplication.quit)
+\end{lstlisting}
+\textbf{Pr\'evention~:} test manuel document\'e (arr\^eter MySQL $\rightarrow$ lancer $\rightarrow$ message + sortie propre sous 5~s).
+
+\subsection{H5 : Datetimes na\"ifs et troncature MySQL}
+\textbf{Sc\'enario~:} un trajet saisi avec microsecondes (copie d'un \mention{pandas.Timestamp}, horloge syst\`eme) est stock\'e tronqu\'e \`a la seconde en MySQL~; au reload, les comparaisons de chevauchement peuvent basculer \`a la fronti\`ere (fin $=$ d\'ebut \`a une microseconde pr\`es).\\
+\textbf{Solution~:} normaliser \`a la fronti\`ere du mod\`ele~: \mention{replace(microsecond=0)} sur toute datetime entrante, et des datetimes na\"ifs partout (le seed est en heure locale de Madagascar, sans \'et\'e/hiver \`a g\'erer ici).\\
+\textbf{Pr\'evention~:} test unitaire \mention{create\_trip} avec microsecondes $\rightarrow$ valeur stock\'ee/lue sans fraction.
+
+\subsection{H6 : Le reset concurrent \`a une \'ecriture}
+\textbf{Sc\'enario~:} pendant qu'un poste relance \mention{seed\_db.py --reset}, un autre cr\'ee une ligne~: l'INSERT peut tomber dans la fen\^etre de suppression, \'echouer en FK, ou survivre \`a moiti\'e seed (ligne sans arr\^ets).\\
+\textbf{Solution~:} le reset prend \`a la fois la transaction \emph{et} un verrou consultable~: \mention{LOCK TABLES} pendant le vidage/seed (court, volume de d\'emo), ou table de version + refus d'\'ecriture pendant le reset. En exploitation r\'eelle, le reset reste une op\'eration d'administrateur annonc\'ee, hors heures de service.\\
+\textbf{Pr\'evention~:} proc\'edure document\'ee (reset hors usage) + test de cha\^ine FK apr\`es reset (comptages + \mention{FOREIGN\_KEY\_CHECKS} int\`egres).
+
+\section{Synth\`ese}
+
+\begin{center}\small
+\begin{tabular}{@{}p{1.4cm}p{7.8cm}p{3.8cm}@{}}
+\toprule
+\textbf{Niveau} & \textbf{Le\c con} & \textbf{Filet de s\'ecurit\'e} \\
+\midrule
+Facile & la config, les formats et les signaux se v\'erifient \`a l'\'eil & capture + fum\'ee UI \\
+Moyen & tout \mention{next(...)} et tout id invent\'e finissent par casser & erreurs m\'etier typ\'ees, tests de refus \\
+Difficile & une op\'eration m\'etier multi-requ\^etes doit \^etre \emph{une} transaction & tests d'int\'egration qui provoquent la panne au milieu \\
+Enfer & la concurrence et le destructif exigent des verrous et des interlocks, pas de la vigilance & tests \`a deux connexions, garde-fous de reset, vuln\'erabilit\'e identifiant trait\'ee \`a la source \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent R\`egle commune aux quatre niveaux~: \textbf{chaque al\'ea se paie deux fois} ---
+une fois par le correctif, une fois par le test qui emp\^eche son retour. Un correctif sans
+test est un al\'ea en attente.
+
+\end{document}

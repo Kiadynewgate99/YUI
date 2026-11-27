@@ -1,0 +1,556 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage[left=2.2cm,right=2.2cm,top=2.4cm,bottom=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{titlesec}
+
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\definecolor{lilas}{HTML}{6D28D9}
+\definecolor{rouge}{HTML}{B91C1C}
+\definecolor{grisclair}{HTML}{F1EEE9}
+
+\hypersetup{colorlinks=true,linkcolor=graphite,urlcolor=lilas,
+  pdftitle={Yui V1 -- Documentation complete (code, fonctionnement, integration, choix)},
+  pdfauthor={Documentation Yui V1}}
+
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.15}
+\titleformat{\section}{\normalfont\Large\bfseries\raggedright}{\thesection\quad}{0em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\raggedright}{\thesubsection\quad}{0em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\emergencystretch}{3em}
+\sloppy
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,rulecolor=\color{gray!40},
+  backgroundcolor=\color{grisclair},columns=fixed,xleftmargin=4pt}
+
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Yui V1 : Documentation compl\`ete}
+\fancyhead[R]{\small MySQL / Cahier des charges}
+\fancyfoot[C]{\small Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\mention}[1]{\texttt{#1}}
+\newcommand{\fichier}[1]{\texttt{#1}}
+
+\title{\textbf{Yui V1 : Urban Transport Analytics System\\[4pt]
+\large Documentation compl\`ete : du code au fonctionnement, \`a l'int\'egration, aux choix}}
+\author{Yui V1 : conforme au cahier des charges (MySQL d'abord)}
+\date{10 d\'ecembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent\textbf{R\'esum\'e.} Ce document est la r\'ef\'erence V1 du projet Yui~: une application
+desktop PyQt6 pour un responsable de r\'eseau de transport urbain fictif, construite
+\emph{exactement} comme l'exige le cahier des charges de l'examen : base \textbf{MySQL} \`a six
+tables (utilisateur applicatif \mention{yui}), acc\`es aux donn\'ees dans le mod\`ele, requ\^etes
+param\'etr\'ees, architecture MVC, les neuf modules fonctionnels, le dashboard calcul\'e depuis
+MySQL, des anomalies explicables par des r\`egles RG, une simulation sans \'ecriture, et les douze
+tests obligatoires. Il d\'ecrit le code fichier par fichier, le fonctionnement m\'etier (formules,
+filtres, anomalies, simulation, reset), l'int\'egration MySQL (installation, seed, exploitation,
+d\'epannage), les tests, et : section~9 : chaque choix de conception avec l'alternative \'ecart\'ee.
+Les versions V2 (graphe) et V3 (pr\'ediction) sont hors p\'erim\'etrie~: elles seront branch\'ees sur
+cette V1 aux gates suivantes. Version markdown de ce texte~: \mention{docs/V1\_DOCUMENTATION.md}.
+ \textbf{Mise \`a jour du 11 d\'ecembre 2026~:} ic\^ones renomm\'ees \mention{yui-*}, simulation corrig\'ee (bouton Save), analyse des lignes en \mention{pandas}, durcissements transactionnels et garde-fous, pied de sidebar et bulle source retires, insights categorises en Top 3 par domaine sous le titre Podium des retards (podium graphique), marque YUI sur toute l'interface, export CSV corrige, graphiques dynamiques selon le nombre de lignes, disposition responsive et transitions nettoyees.
+\end{abstract}
+
+\tableofcontents
+\vspace{6pt}
+\noindent\small\textbf{Sources normatives utilis\'ees~:} cahier des charges
+(\mention{docs/source/Examen Python - Projet 1 - L2 SIO 2026.pdf}), r\`egles de gestion
+(\mention{docs/source/regles\_de\_gestion\_S0-01.md}), diagramme de cas d'utilisation UML
+(\mention{docs/source/Diagramme\_CasDutilisation\_S00-02.png/.puml}), justification de palette
+(\mention{docs/source/Palette\_IHM\_Justification-S08.md}), planning gamifi\'e 15 sprints
+(\mention{docs/source/Plan\_Realisation\_UTAS\_Gamifie.xlsx}).
+
+\section{Vue d'ensemble}
+
+\subsection{\`A quoi sert la V1}
+
+Application desktop PyQt6 destin\'ee \`a un \textbf{responsable d'un r\'eseau de transport urbain
+fictif}~: faire \'evoluer le r\'ef\'erentiel (lignes, arr\^ets, v\'ehicules, trajets, incidents),
+calculer ponctualit\'e et retards, d\'etecter les anomalies de fa\c con explicable, visualiser le
+dashboard, et simuler une indisponib\-ilit\'e de v\'ehicule \textbf{sans jamais modifier l'historique}.
+Toutes les donn\'ees sont fictives (seed de d\'emonstration, aucune donn\'ee r\'eelle).
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{../screenshots/v1-dashboard.png}
+\caption{Tableau de bord V1, th\`eme clair : KPI et graphique calcul\'es depuis MySQL, filtres actifs.}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\textwidth]{../screenshots/v1-dashboard-dark.png}
+\caption{M\^eme page, th\`eme sombre (tokens graphite, contraste recalcul\'e).}
+\end{figure}
+
+\subsection{Les neuf modules du cahier des charges}
+
+\begin{center}\small
+\begin{tabular}{@{}cp{3.4cm}p{4.0cm}p{4.8cm}@{}}
+\toprule
+\textbf{\#} & \textbf{Module} & \textbf{Page (sidebar)} & \textbf{Tables / calculs} \\
+\midrule
+1 & Lignes & Gestion des lignes & \mention{Lignes} (\mention{create\_line}, d\'esactivation) \\
+2 & Arr\^ets & Gestion des arr\^ets & \mention{Arrets}, \mention{Ligne\_Arrets} ordonn\'ee \\
+3 & V\'ehicules & Gestion des v\'ehicules & \mention{Vehicules} \\
+4 & Trajets & Gestion et suivi des trajets & \mention{Trajets}, heures r\'eelles \\
+5 & Incidents & Gestion des incidents & \mention{Incidents} \\
+6 & Analyse des retards & Analyse des retards & formules RG-ANA, agr\'egats par ligne/v\'ehicule \\
+7 & Anomalies & D\'etection des anomalies & RG-ANO-01 \`a 03, seuils configurables \\
+8 & Tableau de bord & Tableau de bord & 8 KPI + classement + 4 graphiques depuis MySQL \\
+9 & Simulation & Simulation de perturbations & lecture seule, hypoth\`eses affich\'ees \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Cas d'utilisation (diagramme existant)}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.94\textwidth]{../../docs/source/Diagramme_CasDutilisation_S00-02.png}
+\caption{Diagramme de cas d'utilisation (source~: \mention{docs/source/Diagramme\_CasDutilisation\_S00-02.puml}).}
+\end{figure}
+
+L'acteur unique est le \og Responsable du r\'eseau\fg. Correspondance avec l'impl\'ementation~:
+UC1--UC10 (CRUD, association des arr\^ets UC3, planification UC6, heures r\'eelles UC7,
+annulation UC8, historique UC9), UC11--UC16 (analyse, indicateurs, comparaison des lignes,
+dashboard et graphiques), UC17--UC22 (anomalies et simulation, notamment d'indispo\-nibilit\'e
+UC23). UC24 (augmentation de dur\'ee simul\'ee) reste une extension possible du module~9.
+
+\section{Architecture}
+
+\subsection{MVC, repositories et patron \og miroir + reload \fg}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, node distance=7mm, font=\footnotesize,
+  boite/.style={draw=graphite, rounded corners=4pt, align=center, inner sep=5pt, text width=5.2cm},
+  boite2/.style={draw=graphite, rounded corners=4pt, align=center, inner sep=5pt, text width=3.4cm, fill=grisclair}]
+\node[boite] (view) {\textbf{VIEW (PyQt6)}\\
+\mention{app.py}, \mention{forms.py}, \mention{theme.py}, \mention{charts.py}};
+\node[boite, below=of view] (ctrl) {\textbf{CONTROLLER}\\
+\mention{AppController} : seuils, filtres, erreurs m\'etier};
+\node[boite, below=of ctrl] (model) {\textbf{MODEL}\\
+\mention{service.py} (r\`egles) + \mention{mysql\_repository.py} (MySQL)};
+\node[boite2, below left=9mm and 8mm of model] (mysql) {\textbf{MySQL \mention{utas}}\\
+utilisateur \mention{yui}};
+\node[boite2, below right=9mm and 8mm of model] (demo) {\textbf{Demo / SQLite}\\
+tests uniquement};
+\draw[->,thick] (view) -- (ctrl);
+\draw[->,thick] (ctrl) -- (model);
+\draw[->,thick] (model) -- (mysql);
+\draw[->,dashed] (model) -- (demo);
+\end{tikzpicture}
+\end{center}
+
+R\`egle du cahier respect\'ee~: \textbf{aucun SQL ni calcul m\'etier dans les vues}~; le mod\`ele
+porte r\`egles, calculs, d\'etection et simulation~; le contr\^oleur re\c coit, valide via le
+mod\`ele, persiste, et traduit les refus en messages.
+
+Chaque \'ecriture suit le protocole~: \textbf{(1)} valider en Python (r\`egles RG, messages cod\'es)~;
+\textbf{(2)} \'ecrire en MySQL param\'etr\'e, en transaction~; \textbf{(3)} recharger le miroir
+m\'emoire depuis MySQL. L'affichage est donc toujours l'image de la base~: impossible d'afficher
+un chiffre que MySQL n'a pas. Co\^ut accept\'e~: un reload par \'ecriture, n\'egligeable \`a
+l'\'echelle du seed (30 trajets).
+
+\subsection{D\'emarrage (splash non bloquant, \'etapes r\'eelles)}
+
+\begin{enumerate}
+  \item \mention{QApplication} et \mention{SplashScreen} (s\'equence par \mention{QTimer}, aucun \mention{sleep} sur le thread UI).
+  \item Chargement des polices embarqu\'ees (\mention{assets/fonts/}).
+  \item \mention{AppController()} $\rightarrow$ fabrique de repository~: connexion MySQL, \mention{init\_schema()} si tables absentes, \mention{seed\_database()} si base vide, \mention{\_load()} du miroir.
+  \item \mention{MainWindow} affich\'ee sur le Tableau de bord. Si MySQL est injoignable, le splash affiche la marche \`a suivre~\; \textbf{aucun repli silencieux} vers SQLite/d\'emo.
+\end{enumerate}
+
+\section{Carte du code}
+
+\subsection{Arborescence}
+
+\begin{lstlisting}
+v1/
+  app.py                       # point d'entree : splash puis fenetre principale
+  config.py                    # env DB (utilisateur yui) + seuils
+  db/connection.py             # connect_mysql / ping / curseur transactionnel
+  db/schema.sql                # DDL MySQL : 6 tables + index
+  controllers/app_controller.py
+  model/entities.py            # dataclasses Line/Vehicle/Trip/Incident
+  model/demo_repository.py     # regles metier + repository memoire
+  model/sqlite_repository.py   # persistance SQLite (tests/dev)
+  model/service.py             # re-exporte les trois modules ci-dessus (compat)
+  model/mysql_repository.py    # init_schema, seed_database, MySQLRepository
+  data/seed.py                 # jeu de demonstration (12/24/12/60/12)
+  analytics/charts.py          # graphiques calcules depuis le repository
+  views/main_window.py         # fenetre principale : 9 pages, filtres, actions
+  views/forms.py               # 7 dialogs valides
+  views/theme.py  splash.py  status_style.py
+  tests/test_demo_repository.py   # tests unitaires (regles, metriques, CRUD memory)
+  docs/                           # documentation LaTeX (sources + PDF)
+  screenshots/                    # captures d'ecran
+  tests/test_mysql_repository.py  # 8 tests d'integration MySQL
+scripts/init_db.py  seed_db.py
+docker-compose.yml   .env.example
+\end{lstlisting}
+
+\subsection{Mod\`ele Python et correspondance SQL}
+
+\begin{center}\small
+\begin{tabular}{@{}p{2.6cm}p{5.4cm}p{5.4cm}@{}}
+\toprule
+\textbf{Dataclass} & \textbf{Champs Python} & \textbf{Table MySQL} \\
+\midrule
+\mention{Line} & \mention{id, code, name, start, end, active} & \mention{Lignes(id, code, nom, point\_depart, point\_arrivee, actif)} \\
+\mention{Vehicle} & \mention{id, registration, kind, capacity, status} & \mention{Vehicules(id, immatriculation, type, capacite, statut)} \\
+\mention{Trip} & \mention{id, line\_id, vehicle\_id, planned\_start, planned\_end, actual\_start, actual\_end, status} & \mention{Trajets(…, date\_trajet, depart\_prevu, arrivee\_prevue, depart\_reel, arrivee\_reelle, statut)} \\
+\mention{Incident} & \mention{id, trip\_id, when, type, description, severity, duration} & \mention{Incidents(id, trajet\_id, date\_heure, type, description, gravite, duree\_minutes)} \\
+\mention{stops/line\_stops} & listes ordonn\'ees d'arr\^ets par ligne & \mention{Arrets}, \mention{Ligne\_Arrets(ligne\_id, arret\_id, ordre)} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Statuts trajets~: \mention{planifie, realise, annule, interrompu}~; v\'ehicules~:
+\mention{disponible, en\_service, maintenance, indisponible}~; incidents~:
+\mention{embouteillage, panne, difficulte\_circulation, arret\_prolonge, autre}~;
+gravit\'es \mention{faible, moyen, eleve}.
+
+\subsection{Les trois repositories (m\^eme contrat)}
+
+\begin{center}\small
+\begin{tabular}{@{}p{3.2cm}p{4.2cm}p{5.6cm}@{}}
+\toprule
+\textbf{Repository} & \textbf{Persistance} & \textbf{Usage} \\
+\midrule
+\mention{DemoRepository} & m\'emoire (seed d\'eterministe) & tests unitaires rapides ; source du seed MySQL \\
+\mention{MySQLRepository} & MySQL \mention{utas}, param\'etr\'e & \textbf{r\'ef\'erence cahier des charges, d\'efaut de l'app} \\
+\mention{SQLiteRepository} & fichier local & dev/tests jetables uniquement, jamais par d\'efaut \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+S\'election (\mention{create\_repository()})~: \mention{UTAS\_DB\_DRIVER=mysql} (d\'efaut) $\rightarrow$ MySQL~;
+\mention{=sqlite} $\rightarrow$ SQLite~; \mention{=demo} $\rightarrow$ m\'emoire~; injection explicite pour les tests.
+
+\subsection{Contr\^oleur (\mention{AppController})}
+
+Seuils lus depuis \mention{config.py} (environnement), jamais en dur.
+
+\begin{center}\small
+\begin{tabular}{@{}p{4.6cm}p{8.6cm}@{}}
+\toprule
+\textbf{M\'ethode} & \textbf{R\^ole} \\
+\midrule
+\mention{dashboard(start, end, line\_id, vehicle\_id)} & les 8 KPI filtr\'es \\
+\mention{analysis(...)} & KPI + retard par ligne/v\'ehicule, incidents par ligne, classement \\
+\mention{alerts(...)} & anomalies RG-ANO-01\`a 03 sur le p\'erim\`etre filtr\'e \\
+\mention{filtered\_trips(...)} & trajets apr\`es filtres (partag\'e KPI/graphiques/tableaux) \\
+\mention{create\_line / create\_stop / create\_vehicle} & \'ecritures r\'ef\'erentiel valid\'ees puis persist\'ees \\
+\mention{create\_trip / create\_incident} & \'ecritures op\'erationnelles valid\'ees \\
+\mention{update\_trip} & heures r\'eelles, annulation/interruption \\
+\mention{deactivate\_line} & d\'esactivation sans perte d'historique \\
+\mention{reset\_demo} & rejoue le seed (confirmation dans la vue) \\
+\mention{simulate / simulate\_custom} & simulation lecture seule (voir \S\ref{sec:sim}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Vues}
+
+\begin{itemize}
+  \item \textbf{\mention{app.py}}~: sidebar fixe 240~px (9 entr\'ees, \'etat actif), topbar (source \og MySQL\fg{} + th\`eme), \textbf{un seul titre} par page, zone scrollable. \'Etat de filtre conserv\'e entre pages. Chaque page appelle le contr\^oleur~: le th\`eme sombre reconstruit donc aussi les graphiques aux bonnes couleurs.
+  \item \textbf{\mention{forms.py}}~: \mention{LineFormDialog}, \mention{StopFormDialog} (ligne + position), \mention{VehicleFormDialog}, \mention{TripFormDialog} (lignes actives, v\'ehicules list\'es), \mention{IncidentFormDialog}, \mention{TripUpdateDialog} (heures r\'eelles/statut), \mention{SimulationDialog}. Validation locale \textbf{et} m\'etier~; erreurs en ligne, couleur du th\`eme.
+  \item \textbf{\mention{charts.py}}~: \mention{canvas\_for\_dashboard} (retard moyen par ligne), \mention{canvas\_for\_timeline} (par jour de d\'epart), \mention{canvas\_for\_status\_donut}, \mention{canvas\_for\_incident\_severity} : \textbf{tous calcul\'es} depuis le repository filtr\'e.
+  \item \textbf{\mention{theme.py}}~: tokens clair/sombre, QSS centralis\'e, polices embarqu\'ees (Anton, Bricolage Grotesque, Noto Sans).
+  \item \textbf{\mention{status\_style.py}}~: statut $\rightarrow$ (ic\^one, libell\'e, couleur) : jamais la couleur seule.
+\end{itemize}
+
+\section{Base de donn\'ees MySQL}
+
+\subsection{Installation et utilisateur \mention{yui}}
+
+\textbf{Voie Docker} (reproductible)~:
+\begin{lstlisting}[language=bash]
+docker compose up -d        # cree la base utas + l'utilisateur yui
+python3 scripts/init_db.py && python3 scripts/seed_db.py
+\end{lstlisting}
+
+\textbf{Voie MySQL local} (une fois, en administrateur de votre serveur)~:
+\begin{lstlisting}[language=bash]
+mysql -u root -p <<SQL
+CREATE DATABASE IF NOT EXISTS utas CHARACTER SET utf8mb4;
+CREATE USER IF NOT EXISTS 'yui'@'127.0.0.1' IDENTIFIED BY 'yui_dev';
+CREATE USER IF NOT EXISTS 'yui'@'localhost'  IDENTIFIED BY 'yui_dev';
+GRANT ALL PRIVILEGES ON utas.*       TO 'yui'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON utas.*       TO 'yui'@'localhost';
+GRANT ALL PRIVILEGES ON utas_test.*  TO 'yui'@'127.0.0.1';
+GRANT ALL PRIVILEGES ON utas_test.*  TO 'yui'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+\end{lstlisting}
+Puis \mention{cp .env.example .env} (jamais commiter \mention{.env}).
+
+\subsection{Configuration}
+
+\begin{center}\small
+\begin{tabular}{@{}p{5.2cm}p{3.0cm}p{5.2cm}@{}}
+\toprule
+\textbf{Variable} & \textbf{D\'efaut} & \textbf{R\^ole} \\
+\midrule
+\mention{UTAS\_DB\_DRIVER} & \mention{mysql} & \mention{mysql} (r\'ef\'erence) ou \mention{sqlite}/\mention{demo} (tests) \\
+\mention{UTAS\_DB\_HOST} / \mention{UTAS\_DB\_PORT} & 127.0.0.1 / 3306 & serveur MySQL \\
+\mention{UTAS\_DB\_USER} & \mention{yui} & utilisateur applicatif MySQL \\
+\mention{UTAS\_DB\_PASSWORD} & \`a d\'efinir & mot de passe (env, jamais en dur) \\
+\mention{UTAS\_DB\_NAME} & \mention{utas} & base (\mention{utas\_test} pour l'int\'egration) \\
+\mention{UTAS\_DB\_PATH} & chemin local (voir code) & SQLite uniquement \\
+\mention{UTAS\_PUNCTUALITY\_THRESHOLD} & 10 & seuil de ponctualit\'e (min) \\
+\mention{UTAS\_LONG\_TRIP\_THRESHOLD} / \mention{...MAJOR\_DELAY...} / \mention{...RECURRING...} & 20 / 30 / 3 & seuils RG-ANO-01/02/03 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Sch\'ema}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, node distance=9mm, font=\footnotesize,
+  t/.style={draw=graphite, rounded corners=3pt, align=center, inner sep=4pt}]
+\node[t] (lig) {\textbf{Lignes}};
+\node[t, below=of lig] (la) {\textbf{Ligne\_Arrets} (ordre)};
+\node[t, below=of la] (arr) {\textbf{Arrets}};
+\node[t, right=16mm of la] (tra) {\textbf{Trajets} : \mention{Lignes}, \mention{Vehicules}};
+\node[t, right=16mm of arr] (veh) {\textbf{Vehicules}};
+\node[t, below=of tra, xshift=26mm] (inc) {\textbf{Incidents} : \mention{Trajets}};
+\draw[->,thick] (lig) -- (la); \draw[->,thick] (la) -- (arr);
+\draw[->,thick] (la) -- (tra); \draw[->,thick] (veh) -- (tra); \draw[->,thick] (tra) -- (inc);
+\end{tikzpicture}
+\end{center}
+
+\begin{center}\small
+\begin{tabular}{@{}p{3.4cm}p{9.8cm}@{}}
+\toprule
+\textbf{Table} & \textbf{Contraintes remarquables (voir \mention{schema.sql})} \\
+\midrule
+\mention{Lignes} & PK, \mention{code} UNIQUE, \mention{CHECK(d\'epart<>arriv\'ee)}, \mention{actif} \\
+\mention{Arrets} & PK, \mention{nom} UNIQUE, localisation, actif \\
+\mention{Ligne\_Arrets} & PK couple, \textbf{\mention{UNIQUE(ligne\_id, ordre)}}, FK Lignes/Arrets, \mention{CHECK(ordre>0)} \\
+\mention{Vehicules} & PK, immatriculation UNIQUE, \mention{capacite>0}, statut ENUM \\
+\mention{Trajets} & PK, FK ligne/v\'ehicule, arriv\'ee> d\'epart, dur\'ee $<$24h, r\'ealis\'e $\Rightarrow$ heures r\'eelles, index date/ligne \\
+\mention{Incidents} & PK, FK trajet, type/gravit\'e ENUM, dur\'ee $\ge$0, index date \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\mention{init\_schema()} cr\'ee la base (connexion sans base s\'electionn\'ee, nom valid\'e par regex),
+puis : si \mention{Lignes} est absente (\mention{information\_schema}) : ex\'ecute le DDL du fichier.
+Relancer \mention{init\_db.py} est sans effet.
+
+\subsection{Requ\^etes, transactions, seed}
+
+\begin{itemize}
+  \item \textbf{100~\% param\'etr\'ees} (\mention{\%s}) dans \mention{mysql\_repository.py} et \mention{connection.py}~; aucune valeur concat\'en\'ee dans le SQL.
+  \item Chaque \'ecriture = une transaction (\mention{commit}/\mention{rollback})~; les contraintes SQL sont la seconde ligne de d\'efense apr\`es la validation Python.
+  \item \mention{seed\_database()} ins\'ere le \mention{DemoRepository} dans l'ordre des FK, en une transaction~: \textbf{12 lignes (L01 a L12), 24 arr\^ets nomm\'es, 12 v\'ehicules, 60 trajets r\'epartis sur 7 jours (24--30/11/2026~: 48 r\'ealis\'es, 9 planifi\'es, 2 annul\'es, 1 interrompu), 12 incidents} sur 12 trajets distincts. Retards r\'eels d\'eterministes (patron cyclique + bonus par ligne + pointe) couvrant ponctualit\'e, retards majeurs et dur\'ees longues, avec des profils tr\`es vari\'es selon les lignes (L05 \`a 18,5~min contre L08 \`a 2,2~min).
+\end{itemize}
+
+\begin{lstlisting}[language=bash]
+SELECT (SELECT COUNT(*) FROM Lignes), (SELECT COUNT(*) FROM Arrets),
+       (SELECT COUNT(*) FROM Vehicules), (SELECT COUNT(*) FROM Trajets),
+       (SELECT COUNT(*) FROM Incidents);
+-- 4, 12, 6, 30, 5
+\end{lstlisting}
+
+\section{Fonctionnement m\'etier}
+
+\subsection{R\`egles de gestion}
+
+\begin{center}\small
+\begin{tabular}{@{}p{2.8cm}p{7.6cm}p{3.8cm}@{}}
+\toprule
+\textbf{Domaine} & \textbf{R\`egles} & \textbf{Contr\^ole} \\
+\midrule
+Lignes & code unique (RG-LIG-01), active requise (02), pas de suppression avec historique (03), d\'epart$\neq$arriv\'ee (04) & \mention{validate\_line}, \mention{deactivate\_line} \\
+Arr\^ets & r\'eutilisable (01), pas de doublon par ligne (02), ordre (03), ligne active desservie (04) & \mention{create\_stop} + UNIQUE \\
+V\'ehicules & immatriculation unique (01), capacit\'e$>$0 (02), maintenance/indispo non affectable (03), pas de chevauchement (04) & \mention{create\_vehicle}, \mention{validate\_trip} \\
+Trajets & affectable (01), non-chevauchement (02), arriv\'ee$>$d\'epart (03), r\'ealis\'e$\Rightarrow$heures r\'eelles (04), annul\'e exclu ponctualit\'e (05), historique (06), $<24$h (07) & \mention{validate\_trip}, \mention{update\_trip} \\
+Incidents & trajet existant (01), ENUM type/gravit\'e (02), dur\'ee$\ge$0 (03), description+date (04) & \mention{create\_incident} + SQL \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Toute violation l\`eve \mention{ValueError} avec le code RG~; l'interface l'affiche ---
+aucune exception brute, aucun crash.
+
+\subsection{Calculs (module 6)}
+
+\begin{align*}
+\text{retard\_d\'epart} &= \text{d\'epart\_r\'eel} - \text{d\'epart\_pr\'evu}\\
+\text{retard\_arriv\'ee} &= \text{arriv\'ee\_r\'eelle} - \text{arriv\'ee\_pr\'evue}\\
+\text{dur\'ee\_r\'eelle} &= \text{arriv\'ee\_r\'eelle} - \text{d\'epart\_r\'eel}\\
+\text{taux\_ponctualit\'e} &= \frac{\#\{\text{retard\_arriv\'ee} \le \text{seuil}\}}{\#\{\text{r\'ealis\'es \'evaluables}\}} \times 100
+\end{align*}
+
+\mention{metrics()} calcule sur les trajets filtr\'es (p\'eriode \emph{inclusive} c\^ot\'e UI,
+borne haute exclusive c\^ot\'e contr\^oleur, ligne optionnelle)~: lignes actives, v\'ehicules
+disponibles et total inventori\'e, planifi\'es/r\'ealis\'es/annul\'es, incidents du p\'erim\`etre,
+retard moyen (r\'ealis\'es avec heures r\'eelles uniquement), ponctualit\'e, taux d'annulation ---
+divisions s\^ures si un d\'enominateur est vide. Agr\'egats~: \mention{delay\_by\_line()},
+\mention{delay\_by\_vehicle()}, \mention{incidents\_by\_line()}, \mention{line\_ranking()}.
+
+\subsection{Anomalies (module 7)}
+
+\begin{center}\small
+\begin{tabular}{@{}p{2.6cm}p{6.4cm}p{3.4cm}@{}}
+\toprule
+\textbf{Code} & \textbf{R\`egle} & \textbf{Seuil d\'efaut} \\
+\midrule
+RG-ANO-01 & \'ecart de dur\'ee d\'epass\'e & $>20$ min \\
+RG-ANO-02 & retard d'arriv\'ee d\'epass\'e & $>30$ min \\
+RG-ANO-03 & v\'ehicule \`a $\ge N$ incidents & $N=3$ \\
+RG-ANO-04/05 & conflit/temporel~: refus pr\'eventif \`a l'\'ecriture & : \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Chaque alerte affiche s\'ev\'erit\'e, code, trajet/v\'ehicule et valeur mesur\'ee.
+
+\subsection{Simulation (module 9)}\label{sec:sim}
+
+\mention{simulate\_vehicle\_unavailability(vehicle\_id, start, end)} retourne les trajets
+chevauchant la p\'eriode : \textbf{lecture seule} (prouv\'e par test de snapshot et par
+comptages SQL inchang\'es) : avec les hypoth\`eses explicites. Pr\'esentation violette,
+s\'epar\'ee de l'historique (RG-SIM-01 \`a 04). Annulation du dialogue $\Rightarrow$ \'etat vide
+explicite avec bouton de relance. Sc\'enarios reproductibles~:
+\mention{simulation\_seeds/*.json} (pointe matin/soir, maintenance).
+
+\subsection{R\'einitialisation}
+
+Bouton dashboard (confirmation) ou \mention{scripts/seed\_db.py --reset}~: suppression
+FK-safe (Incidents $\rightarrow$ Trajets $\rightarrow$ Ligne\_Arrets $\rightarrow$ Arrets
+$\rightarrow$ Vehicules $\rightarrow$ Lignes) puis r\'einsertion du seed, en une transaction.
+Seule op\'eration destructive, et explicite.
+
+\section{Int\'egration et exploitation}
+
+\begin{lstlisting}[language=bash]
+python3 -m pip install -r v1/requirements.txt
+docker compose up -d                        # ou MySQL local : utilisateur yui (section 4.1)
+cp .env.example .env
+python3 scripts/init_db.py && python3 scripts/seed_db.py
+python3 -m v1.app
+\end{lstlisting}
+
+\begin{center}\small
+\begin{tabular}{@{}p{4.4cm}p{8.8cm}@{}}
+\toprule
+\textbf{Objectif} & \textbf{Commande} \\
+\midrule
+Tests unitaires (sans DB) & \mention{pytest -q} : 30 tests \\
+Tests d'int\'egration MySQL & \mention{UTAS\_TEST\_MYSQL=1 UTAS\_DB\_NAME=utas\_test pytest v1/tests/test\_mysql\_repository.py -q} \\
+Capture dashboard & \mention{QT\_QPA\_PLATFORM=offscreen python3 -m v1.app --screenshot v1/screenshots/v1-dashboard.png} \\
+Sauvegarde & \mention{mysqldump -h127.0.0.1 -uyui -p utas > sauvegarde-utas.sql} \\
+Restauration & \mention{mysql -h127.0.0.1 -uyui -p utas < sauvegarde-utas.sql} (ou \mention{seed\_db.py --reset}) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{D\'epannage~:} \mention{MySQL injoignable} $\rightarrow$ serveur/`UTAS\_DB\_* \`a v\'erifier~;
+\mention{Access denied 'yui'} $\rightarrow$ SQL \S4.1 ou volume Docker \`a recr\'eer~;
+\mention{Unknown database} $\rightarrow$ \mention{init\_db.py}~; \mention{mysql-connector absent}
+$\rightarrow$ \mention{pip install -r v1/requirements.txt}~; \mention{8 skipped} en int\'egration
+$\rightarrow$ \mention{UTAS\_TEST\_MYSQL=1} non export\'e.
+
+\section{Tests}
+
+\begin{center}\small
+\begin{tabular}{@{}p{3.4cm}p{6.6cm}p{3.2cm}@{}}
+\toprule
+\textbf{Suite} & \textbf{Contenu} & \textbf{DB} \\
+\midrule
+\mention{test\_required.py} (30) & 12 tests obligatoires du CdC + filtres, agr\'egats, validations CRUD, d\'esactivation & aucune (m\'emoire) \\
+\mention{test\_mysql\_repository.py} (8) & comptes seed + 7 jours, ordre Ligne\_Arrets reload\'e, CRUD persistant, doublon refus\'e, simulation sans mutation, d\'esactivation sans perte & MySQL (base test) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Correspondance des 12 tests obligatoires~: ligne unique/doublon
+(\mention{test\_create\_line\_unique}, \mention{test\_duplicate\_line\_rejected})~; trajet valide/
+indisponible/chevauchement/horaires impossibles (\mention{test\_valid\_trip},
+\mention{test\_unavailable\_vehicle\_rejected}, \mention{test\_overlap\_rejected},
+\mention{test\_invalid\_time\_rejected})~; r\'ealis\'e et retards calcul\'es, annul\'e exclu,
+alerte de seuil, r\'ecurrence (\mention{test\_real\_trip\_metrics},
+\mention{test\_cancelled\_excluded}, \mention{test\_major\_delay\_alert},
+\mention{test\_recurring\_incident\_rule})~; base vide s\^ure (\mention{test\_empty\_statistics\_safe})~;
+simulation sans mutation (\mention{test\_simulation\_does\_not\_mutate\_history} +
+version MySQL). V\'erification manuelle compl\'ementaire~: 9 pages, filtres coh\'erents
+KPI/graphiques, refus de formulaires avec le bon code RG, erreur propre si MySQL est arr\^et\'e.
+
+\section{Choix de conception et arbitrages}
+
+\begin{center}\small
+\begin{tabular}{@{}p{4.0cm}p{4.6cm}p{4.6cm}@{}}
+\toprule
+\textbf{Choix} & \textbf{Pourquoi} & \textbf{Alternative \'ecart\'ee} \\
+\midrule
+MySQL r\'ef\'erence, SQLite/Demo en tests & crit\`ere CdC \og durablement dans MySQL \fg & SQLite par d\'efaut + MySQL \og optionnel \fg{} jamais livr\'e \\
+Pas d'ORM, SQL param\'etr\'e explicite & requ\^etes d\'efendables en soutenance (exigence du CdC) & SQLAlchemy (masque le SQL) \\
+Miroir m\'emoire + reload apr\`es \'ecriture & r\`egles testables sans DB ; affichage = base, par construction & copies divergentes (source des anciens KPI faux) \\
+Validation Python + contraintes SQL & messages RG p\'edagogiques \textbf{et} int\'egrit\'e garantie & l'un sans l'autre \\
+Seed sur 7 jours & \'evolution temporelle et filtres d\'emonstrables & seed mono-jour + courbe invent\'ee \\
+IDs seed explicites & insertion d\'eterministe, tests stables & AUTO\_INCREMENT implicites relus \`a la main \\
+D\'ecalage descendant des arr\^ets & \mention{UNIQUE(ligne,ordre)} sans conflit transitoire & UPDATE croissant (viole la contrainte) \\
+Un contrat repository, trois persistances & r\`egles \'ecrites/test\'ees une fois & trois impl\'ementations dupliqu\'ees \\
+Sidebar unique & une navigation, 9 modules atteignables & double navigation + sidebar masqu\'ee (ancien d\'efaut) \\
+Graphiques reconstruits filtr\'es & KPI et courbes racontent la m\^eme histoire & graphiques litt\'eraux + KPI calcul\'es \\
+Connexion par op\'eration (pas de pool) & simplicit\'e \`a l'\'echelle du projet~; extension dans \mention{connection.py} & pool pr\'ematur\'e non test\'e \\
+Utilisateur \mention{yui} \`a privil\`eges limit\'es & coh\'erence produit, moindre privil\`ege (\mention{utas.*} seulement) & compte root applicatif \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Limites connues et suite}
+
+\begin{itemize}
+  \item \textbf{V2 pas encore branch\'ee~:} \mention{v2/model/graph.py} (BFS/DFS/Dijkstra/glouton corrects et test\'es) travaille sur un graphe recopi\'e en dur~; gate suivante~: graphe construit depuis \mention{Ligne\_Arrets} + \mention{Trajets} MySQL, s\'electeurs, dessin.
+  \item \textbf{V3 pas encore branch\'ee~:} g\'en\'eration synth\'etique et baseline r\'eelles, mais benchmark constant et \og Isolation Forest \fg{} simul\'e~; gate suivante~: features depuis les tables V1 (+ synth\'etique trac\'e), split anti-fuite, mod\`eles mesur\'es.
+  \item \textbf{\'Echelle~:} reload complet par \'ecriture et connexion par op\'eration, adapt\'es \`a 30 trajets~; pool/requ\^etes cibl\'ees si le volume grandit.
+  \item \textbf{Arr\^ets~:} identifiants par compteur sur la liste charg\'ee (vrai pour le seed et les insertions applicatives)~; toute insertion SQL externe \`a id arbitraire imposerait de s'appuyer sur AUTO\_INCREMENT seul.
+  \item \textbf{SQLite} conserve un \mention{\_save()} r\'e\'ecrivant tout~: acceptable en dev jetable uniquement.
+  \item \textbf{Pages reconstruites} \`a chaque navigation~: fluide \`a l'\'echelle actuelle~; pages persistantes si le volume augmente.
+\end{itemize}
+
+\section{Conclusion}
+
+La V1 livr\'ee ici ne doit plus \^etre crue sur parole~: chaque chiffre se recalcule depuis MySQL,
+chaque module promis s'utilise, chaque refus s'explique par un code RG, et chaque choix est trac\'e
+en section~8. C'est le socle : voulu par le cahier des charges : sur lequel V2 (graphe lu en
+base) et V3 (pr\'ediction entra\^in\'ee sur ces tables) pourront \^etre construits sans recopier
+de donn\'ees ni inventer de nombres.
+
+\vspace{4pt}
+\noindent\textbf{Commandes essentielles~:}
+\begin{lstlisting}[language=bash]
+docker compose up -d
+python3 scripts/init_db.py && python3 scripts/seed_db.py
+python3 -m v1.app
+pytest -q
+\end{lstlisting}
+
+\end{document}
