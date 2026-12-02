@@ -1,0 +1,4 @@
+PyQt6>=6.6
+matplotlib>=3.8
+mysql-connector-python>=8.3
+pytest>=8.0
