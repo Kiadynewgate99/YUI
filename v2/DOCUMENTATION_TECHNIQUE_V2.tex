@@ -1,0 +1,237 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage[left=2.2cm,right=2.2cm,top=2.4cm,bottom=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{titlesec}
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\definecolor{lilas}{HTML}{6D28D9}
+\definecolor{grisclair}{HTML}{F1EEE9}
+\definecolor{rouge}{HTML}{B91C1C}
+\hypersetup{colorlinks=true,linkcolor=graphite,urlcolor=lilas,pdftitle={Yui V2 : documentation technique},pdfauthor={RAKOTOMALALA Kiady Navalona Franky}}
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.15}
+\titleformat{\section}{\normalfont\Large\bfseries\raggedright}{\thesection\quad}{0em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\raggedright}{\thesubsection\quad}{0em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\emergencystretch}{3em}
+\sloppy
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,rulecolor=\color{gray!40},backgroundcolor=\color{grisclair},columns=fixed,xleftmargin=4pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Yui V2 : documentation technique}
+\fancyhead[R]{\small Code, algorithmes, interactions}
+\fancyfoot[C]{\small Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\newcommand{\mention}[1]{\texttt{#1}}
+\title{\textbf{Yui V2 : graphe, algorithmes et optimisation\\[4pt]
+\large Documentation technique : code fonction par fonction, sch\'emas, contrats}}
+\author{RAKOTOMALALA Kiady Navalona Franky}
+\date{11 d\'ecembre 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent\textbf{R\'esum\'e.} R\'ef\'erence d\'eveloppeur de la V2~: graphe construit depuis le
+dataset de r\'ef\'erence propre \`a la V2 (31 arr\^ets r\'eels, distances et qualit\'es de route,
+poids calcul\'es), algorithmes BFS/DFS/Dijkstra/glouton avec leurs invariants et complexit\'es,
+canvas interactif (pan/zoom/clic, fl\`eches du PCC), contrats du contr\^oleur de graphe et
+s\'eries de tests. Les trajets du glouton viennent de la base V1 (MySQL) via le repository partag\'e.
+\end{abstract}
+\tableofcontents
+\vspace{6pt}
+
+\section{Architecture V2}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, font=\footnotesize, node distance=9mm,
+  boite/.style={draw=graphite, rounded corners=4pt, align=center, inner sep=5pt, text width=5.0cm},
+  boite2/.style={draw=graphite, rounded corners=4pt, align=center, inner sep=5pt, text width=3.4cm, fill=grisclair}]
+\node[boite] (app) {\textbf{\mention{app.py}} --- fen\^etre, canvas, sections};
+\node[boite, below=of app] (ctrl) {\textbf{\mention{GraphController}} --- graphe + requ\^etes};
+\node[boite, below left=of ctrl] (graphe) {\textbf{\mention{model/graph.py}}\\\small Graph, algorithmes, builders};
+\node[boite2, below right=of ctrl] (data) {\textbf{\mention{data/reference\_dataset.py}}\\\small arr\^ets, tron\c cons};
+\node[boite2, below=of graphe] (v1) {\textbf{Repository V1 (MySQL)}\\\small trajets + v\'ehicules du glouton};
+\draw[->,thick] (app) -- (ctrl);
+\draw[->,thick] (ctrl) -- (graphe); \draw[->,thick] (ctrl) -- (data); \draw[->,thick] (ctrl) -- (v1);
+\draw[->,thick] (graphe) -- (data);
+\end{tikzpicture}
+\end{center}
+
+\begin{itemize}
+  \item \textbf{Source du graphe~:} \mention{build\_reference\_graph()} lit le dataset (voir \S2) --- l'application ne construit plus aucun graphe \`a la main.
+  \item \textbf{Source du glouton~:} les trajets/v\'ehicules V1 lus par le repository partag\'e (\mention{AppController} de la V1).
+  \item \textbf{Tests sans DB~:} \mention{GraphController(repo=DemoRepository())} --- le graphe de r\'ef\'erence est ind\'ependant de la persistance.
+\end{itemize}
+
+\section{Dataset de r\'ef\'erence (\mention{data/reference\_dataset.py})}
+
+\subsection{Contenu}
+
+\begin{itemize}
+  \item \mention{STOPS}~: 31 arr\^ets nomm\'es (noms r\'eels de lignes taxi-be d'Antananarivo, cf.~Wikip\'edia et guides de transport~2026), chacun \`a \mention{(latitude, longitude, zone)} approch\'ees de quartier.
+  \item \mention{LINES}~: 9 lignes de r\'ef\'erence (codes taxi-be r\'eels quand ils existent~: 105, 017, 182, 009, 165, 109, 129, 196, plus la liaison Analakely--Ivandry), chacune avec sa s\'equence d'arr\^ets.
+  \item \mention{segments}~: par tron\c con, \mention{distance\_km} estim\'ee et \mention{quality} (\mention{bonne/moyenne/mauvaise}).
+\end{itemize}
+
+\subsection{Conversion en poids}
+
+\begin{lstlisting}
+poids_minutes = max(1, round(distance_km / vitesse(qualite) * 60))
+vitesse : bonne = 28 km/h, moyenne = 18 km/h, mauvaise = 10 km/h
+\end{lstlisting}
+
+Exemples~: 3~km en bonne route $=$ 6~min~; en moyenne $=$ 10~min~; en mauvaise $=$ 18~min.
+La fonction \mention{segment\_weight} rejette distance $\le$ 0 et qualit\'e inconnue (\mention{ValueError}).
+
+\subsection{Construction du graphe}
+
+\mention{build\_reference\_graph()} ajoute d'abord les 31 sommets dans l'ordre du dataset
+(ordre stable pour les tests), puis les 39 ar\^etes orient\'ees dans l'ordre des lignes.
+\mention{all\_segments()} aplatit les lignes en tron\c cons typ\'es, \mention{segment\_map()}
+indexe \mention{(depuis, vers)} pour le d\'etail d'itin\'eraire, \mention{stop\_names()} et
+\mention{stop\_coordinates()} alimentent s\'electeurs et dessin.
+
+L'ancien \mention{build\_graph\_from\_repository()} (graphe d\'eriv\'e des donn\'ees V1, poids = m\'ediane des dur\'ees) subsiste comme variante test\'ee~; l'application utilise le dataset de r\'ef\'erence.
+
+\section{Algorithmes (\mention{model/graph.py})}
+
+\subsection{\mention{Graph} --- la structure}
+
+\mention{adj} est une liste d'adjacence orient\'ee~: \mention{adj[u] = [(v, poids), ...]}.
+\mention{add\_node} garantit le sommet m\^eme sans ar\^ete (arr\^ets isol\'es visibles)~
+; \mention{add\_edge} rejette les poids n\'egatifs. \mention{neighbors(u)} projette les destinations.
+
+\subsection{BFS, DFS, niveaux}
+
+\begin{itemize}
+  \item \textbf{BFS}~: file FIFO (\mention{deque}), marquage \`a l'enfilement, ordre de visite en $O(V+E)$.
+  \item \textbf{DFS it\'eratif}~: pile explicite + \mention{seen} \`a la d\'epile, voisins empil\'es en ordre inverse (pr\'eserve l'ordre des ar\^etes)~; aucune r\'ecursion, donc pas de limite de profondeur.
+  \item \textbf{\mention{bfs\_levels}}~: m\^eme balayage avec compteur de tron\c cons (niveau du d\'epart $=0$) --- alimente le tableau Parcours et le panneau de d\'etails.
+\end{itemize}
+
+\subsection{Dijkstra et distances compl\`etes}
+
+\begin{itemize}
+  \item Tas binaire (\mention{heapq}) + dictionnaire de pr\'ed\'ecesseurs~; sortie anticip\'ee \`a la cible~; destination inatteignable $\rightarrow$ \mention{([], inf)}.
+  \item \mention{dijkstra\_distances(start)}~: variante qui ne s'arr\^ete pas \`a la cible et retourne toutes les distances minimales --- alimente le champ \og distance Dijkstra\fg{} du panneau d'un sommet.
+  \item Complexit\'e~: $O((V+E)\log V)$.
+\end{itemize}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, font=\footnotesize, node distance=8mm,
+  boite/.style={draw=graphite, rounded corners=4pt, align=center, inner sep=4pt, text width=5.4cm},
+  los/.style={draw=rouge, diamond, align=center, inner sep=3pt, text width=3.4cm, aspect=2.2}]
+\node[boite] (s) {D\'epart, destination, graphe pond\'er\'e};
+\node[los, below=of s] (d) {destination dans les distances~?};
+\node[boite, below=of d, fill=green!10] (ok) {\textbf{Chemin} reconstruit par pr\'ed\'ecesseurs + co\^ut};
+\node[right=14mm of d, align=left, font=\scriptsize] (ko) {non $\rightarrow$ inaccessible};
+\draw[->,thick] (s) -- (d); \draw[->,thick] (d) -- (ok); \draw[->,thick] (d) -- (ko);
+\end{tikzpicture}
+\end{center}
+
+\subsection{Glouton : deux variantes}
+
+\begin{itemize}
+  \item \textbf{\mention{greedy\_assignment} (intervalles)}~: tri par d\'ebut, premier v\'ehicule dont le dernier cr\'eneau est termin\'e~; un conflit est list\'e et le balayage continue (l'ancienne version s'arr\^etait au premier conflit et perdait la suite).
+  \item \textbf{\mention{greedy\_assignment\_trips} (trajets r\'eels)}~: m\^eme tri sur \mention{planned\_start}, mais choix du v\'ehicule libre \textbf{le moins charg\'e} (minutes occup\'ees minimales, \'egalit\'e tranch\'ee par l'ordre) --- sans quoi, sur des trajets journaliers non chevauchants, le premier v\'ehicule prenait tout. Retourne affectations par immatriculation, conflits (ids), compte et minutes occup\'ees.
+  \item Garantie v\'erifi\'ee par test~: aucun trajet affect\'e deux fois, aucun chevauchement par v\'ehicule, union affectations$\cup$conflits $=$ tous les trajets.
+\end{itemize}
+
+\section{Contr\^oleur de graphe (\mention{controllers/graph\_controller.py})}
+
+\begin{center}\small
+\begin{longtable}{@{}p{4.4cm}p{8.6cm}@{}}
+\toprule
+\textbf{M\'ethode} & \textbf{Contrat} \\
+\midrule
+\mention{counts()} & \mention{\{vertices, edges, stops\}} lus dans le graphe construit \\
+\mention{rebuild()} & recharge le miroir V1, reconstruit le graphe de r\'ef\'erence \\
+\mention{bfs(start)} / \mention{dfs(start)} / \mention{bfs\_levels(start)} & parcours depuis un arr\^et du dataset \\
+\mention{shortest\_path(start, goal)} & \mention{\{path, cost, reachable\}} \\
+\mention{path\_segments(start, goal)} & chemin + d\'etail par tron\c con (distance, qualit\'e, ligne, poids) + distance totale \\
+\mention{node\_details(name, start)} & zone, coordonn\'ees, lignes desservantes, degr\'es, voisins, niveau/rang BFS, co\^ut Dijkstra \\
+\mention{greedy()} & affectation des trajets V1 aux v\'ehicules affectables (disponible/en service) \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section{Interface : le canvas interactif}
+
+\subsection{G\'eom\'etrie et interactions}
+
+\mention{GraphCanvas} dessine en coordonn\'ees logiques fixes (940$\times$540) projet\'ees depuis lat/lon (marges 84/52~px pour les \'etiquettes), transform\'ees par $(\text{fit} \times \text{zoom}) + \text{d\'eplacement}$~:
+
+\begin{itemize}
+  \item \textbf{Pan~:} glisser/d\'eplacer --- \mention{mousePress/Move/Release}, d\'eplacement > 4~px = pan (sinon clic).
+  \item \textbf{Zoom~:} molette, facteur 1,12 par cran, born\'e [0,45 ; 3,0], point sous le curseur conserv\'e (recalcul de l'offset).
+  \item \textbf{Clic sommet~:} hit-test au plus proche sommet (< 26~px logiques) $\rightarrow$ callback \mention{on\_node\_selected} $\rightarrow$ panneau de d\'etails de la fen\^etre.
+  \item \textbf{Survol~:} curseur pointeur + infobulle = nom du sommet.
+  \item \textbf{Recentrer~:} r\'einitialise zoom et d\'eplacement.
+\end{itemize}
+
+\subsection{Rendu du PCC}
+
+Le chemin est dessin\'e en or \'epais (4~px) avec, sur chaque tron\c con, une \textbf{t\^ete de fl\`eche} triangulaire point\'ee vers le sommet cible (base \`a 13~px du bout, demi-largeur 6~px, perpendiculaire \`a l'ar\^ete) et le poids au milieu. D\'epart en vert, destination en rouge, sommets du chemin en lilas, s\'electionn\'e \`a anneau noir renforc\'e. Les rangs BFS sont affich\'es en pastille au-dessus de chaque sommet visit\'e.
+
+\subsection{Sections de la fen\^etre}
+
+\begin{itemize}
+  \item \textbf{KPI}~: sommets, ar\^etes, itin\'eraire choisi (co\^ut + couple), atteignables depuis le d\'epart --- tous recalcul\'es au clic sur \og Calculer\fg{}.
+  \item \textbf{Parcours}~: deux tableaux class\'es (BFS avec niveaux, DFS) \`a hauteur proportionnelle au nombre de lignes.
+  \item \textbf{Itin\'eraire}~: tableau des tron\c cons du PCC (ligne, distance, qualit\'e, poids) + totaux.
+  \item \textbf{Optimisation}~: synth\`ese (trajets, v\'ehicules affectables, conflits list\'es), graphique des minutes occup\'ees, tableau par v\'ehicule.
+\end{itemize}
+
+\section{S\'equence \og Calculer l'itin\'eraire \fg}
+
+\begin{enumerate}
+  \item L'utilisateur choisit d\'epart/destination dans les combos (arr\^ets du dataset).
+  \item \mention{\_recompute()} vide le contenu, \mention{controller.rebuild()} recharge le miroir V1 et reconstruit le graphe, \mention{render(start, goal)} recalcule PCC + BFS + glouton et redessine avec le nouveau chemin fl\'ech\'e.
+  \item Le panneau de d\'etails conserve le sommet s\'electionn\'e s'il existe toujours.
+\end{enumerate}
+
+\section{Tests}
+
+\begin{center}\small
+\begin{tabular}{@{}p{6.4cm}p{6.4cm}@{}}
+\toprule
+\textbf{Test} & \textbf{Ce qu'il prouve} \\
+\midrule
+\mention{test\_empty\_graph} / \mention{test\_unreachable} & cas limites BFS et Dijkstra \\
+\mention{test\_greedy\_conflict\_continues\_after\_conflict} & un conflit ne perd jamais la suite des trajets \\
+\mention{test\_build\_graph\_from\_v1\_repository} & variante V1~: comptages et chemin L01 \\
+\mention{test\_greedy\_on\_real\_trips\_no\_overlap\_per\_vehicle} & affectations disjointes et compl\`etes \\
+\mention{test\_reference\_dataset\_integrity\_and\_weights} & 31 arr\^ets, 39 tron\c cons valides, poids par qualit\'e \\
+\mention{test\_reference\_graph\_and\_path\_segments} & PCC Analakely$\rightarrow$Ivandry~: somme des poids $=$ co\^ut, distance $=$ 5,8~km \\
+\mention{test\_v2\_ui} (3 tests) & pas de carte Complexit\'e, clic sommet $\rightarrow$ d\'etails, pan + Recentrer \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Limites et extensions}
+
+\begin{itemize}
+  \item Coordonn\'ees approch\'ees de quartiers (plan sch\'ematique, pas un fond de carte) ; distances/qualit\'es estim\'ees par tron\c con.
+  \item Poids statique~: pas de facteur horaire (pointe) ni d'incident en temps r\'eel --- extension naturelle par un multiplicateur selon l'heure.
+  \item Graphe orient\'e dans le sens des lignes~: un retour inverse demande un autre itin\'eraire (comportement d\'emontr\'e par les inatteignables).
+  \item Le glouton \'equilibr\'e n'est toujours pas un optimum prouv\'e~; une borne inf\'erieure (max de chevauchement simultan\'e) permettrait de mesurer l'\'ecart.
+\end{itemize}
+
+\end{document}

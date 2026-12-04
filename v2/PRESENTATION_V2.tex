@@ -1,0 +1,112 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\setbeamercolor{structure}{fg=graphite}
+\setbeamercolor{frametitle}{fg=graphite,bg=orYui!25}
+\newcommand{\mention}[1]{\texttt{#1}}
+\newcommand{\speaker}[1]{\note{\textbf{Dire~:} #1}}
+\title{Yui V2 : graphe du réseau et optimisation}
+\subtitle{Comprendre le réseau en graphe pondéré : parcours, plus court chemin, affectation}
+\author{RAKOTOMALALA Kiady Navalona Franky}
+\date{11 décembre 2026}
+\begin{document}
+\begin{frame}
+\titlepage
+\speaker{Bonjour. La V2 transforme le réseau de la V1 en un graphe sur lequel on calcule : quels arrêts sont atteignables, quel est l'itinéraire le plus rapide, et comment affecter les trajets à la flotte sans conflit.}
+\end{frame}
+\begin{frame}{Le passage de la liste au graphe}
+\begin{itemize}
+  \item La V1 décrit le réseau : lignes, arrêts, trajets, retards.
+  \item La V2 ajoute la \textbf{structure de calcul} : sommets = arrêts, arêtes orientées = tronçons, poids = temps de parcours estimé.
+  \item Dataset propre : \textbf{31 arrêts réels d'Antananarivo, 39 tronçons} avec distance et qualité de route (bonne 28 km/h, moyenne 18, mauvaise 10).
+\end{itemize}
+\speaker{Le poids n'est pas un nombre inventé au hasard : c'est une distance divisée par une vitesse selon la qualité de la route. 3 km en mauvaise route valent 18 minutes, en bonne route 6 minutes.}
+\end{frame}
+\begin{frame}{Le graphe en vraie grandeur}
+\begin{center}\includegraphics[width=0.92\textwidth]{screenshots/v2-route-lab.png}\end{center}
+\speaker{Montrez trois choses en 20 secondes : les KPI vrais (31 sommets, 39 arêtes), le tracé géographique des tronçons, et le chemin doré en flèches Analakely vers Ivandry, 16 minutes.}
+\end{frame}
+\begin{frame}{Il bouge, il se zoome, il se clique}
+\begin{itemize}
+  \item \textbf{Glisser} pour déplacer la vue, \textbf{molette} pour zoomer, \textbf{Recentrer} pour revenir en arrière.
+  \item \textbf{Clic sur un sommet} : panneau de détails (zone, coordonnées, lignes desservantes, degrés, niveau BFS, distance Dijkstra).
+  \item Le curseur devient une main au survol d'un arrêt, avec son nom en infobulle.
+\end{itemize}
+\speaker{Faites-le en direct : déplacez le graphe à la souris, zoomez sur le centre, cliquez Ivandry. Le panneau affiche zone Nord, ligne ANA-IVY, niveau BFS 3, distance 16 minutes.}
+\end{frame}
+\begin{frame}{BFS et DFS : l'accessibilité}
+\begin{itemize}
+  \item \textbf{BFS} : qui est atteignable, à combien de tronçons ? Les niveaux se lisent dans le tableau classé et en pastilles sur le graphe.
+  \item \textbf{DFS} : le déroulement complet en profondeur, rang par rang.
+  \item Depuis Analakely : \textbf{24 sommets atteignables sur 31} en graphe orienté --- les autres sont hors sens ou sans liaison retour.
+\end{itemize}
+\speaker{Le graphe est orienté : arriver à Ivandry ne veut pas dire en repartir. C'est pour cela que le nombre d'atteignables est affiché en KPI plutôt qu'une complexité théorique.}
+\end{frame}
+\begin{frame}{Dijkstra : le plus court chemin fléché}
+\begin{itemize}
+  \item Choix d'un départ et d'une destination, bouton Calculer.
+  \item Le PCC se dessine \textbf{en flèches dorées} avec les poids par tronçon : Analakely → Antanimena → Ankorondrano → Ivandry, 5,8 km, 16 min.
+  \item Le tableau des tronçons donne ligne, distance, qualité et temps pour chaque étape.
+\end{itemize}
+\speaker{Insistez sur la lisibilité : chaque flèche pointe vers le prochain arrêt, chaque poids est affiché. Si le jury demande un autre départ, changez-le en direct.}
+\end{frame}
+\begin{frame}{Glouton : affecter sans conflit}
+\begin{itemize}
+  \item Les 60 trajets V1, triés par heure de début, sont affectés aux véhicules affectables (disponible ou en service) : le moins chargé parmi les libres.
+  \item Résultat sur le seed : \textbf{0 conflit}, charge répartie entre 221 et 262 minutes sur 9 véhicules.
+  \item Un conflit éventuel est \textbf{listé et ne bloque pas} la suite de l'affectation.
+\end{itemize}
+\speaker{Soyez honnête sur la limite, elle est affichée à l'écran : le glouton n'est pas garanti optimal. Mais il est rapide, explicable, et il trouve ici une affectation sans conflit.}
+\end{frame}
+\begin{frame}{Le code en 3 fichiers}
+\begin{center}\small
+\begin{tabular}{@{}p{4.4cm}p{8.4cm}@{}}
+\toprule
+\textbf{Fichier} & \textbf{Ce que vous montrez} \\
+\midrule
+\mention{data/reference\_dataset.py} & les 31 arrêts, les 39 tronçons, la formule des poids \\
+\mention{model/graph.py} & BFS, DFS, Dijkstra, glouton, construction du graphe \\
+\mention{controllers/graph\_controller.py} & la couture entre la base V1 et l'écran \\
+\bottomrule
+\end{tabular}
+\end{center}
+\speaker{Ouvrez reference_dataset en premier : le jury voit les vraies données. Puis graph.py pour les algorithmes. L'interface ne contient aucun algorithme.}
+\end{frame}
+\begin{frame}{Preuves par les tests}
+\begin{itemize}
+  \item Intégrité du dataset : 31 arrêts, 39 tronçons valides, poids croissants avec la dégradation de la route.
+  \item Dijkstra : la somme des poids des tronçons du PCC égale le coût annoncé.
+  \item Glouton réel : aucun chevauchement par véhicule, aucun trajet perdu ni doublé.
+  \item UI : clic sur un sommet et déplacement du graphe testés automatiquement.
+\end{itemize}
+\speaker{Trois preuves courtes valent mieux qu'un long discours : lancez pytest v2/tests devant le jury si le temps le permet.}
+\end{frame}
+\begin{frame}{Limites assumées}
+\begin{itemize}
+  \item Distances et qualités : estimations documentées par tronçon, pas des relevés terrain ni du trafic temps réel.
+  \item Poids statique : pas encore de facteur d'heure de pointe par tronçon.
+  \item Le glouton reste une heuristique : pas d'optimalité prouvée du nombre de véhicules.
+\end{itemize}
+\speaker{Nommez les limites avant qu'on vous les pose. Chacune a une extension naturelle : facteur horaire, autre algorithme d'affectation, données de trafic.}
+\end{frame}
+\begin{frame}{Conclusion}
+\begin{itemize}
+  \item Le réseau devient un \textbf{objet calculable} : ses propriétés (atteignabilité, plus court chemin, affectation) se démontrent.
+  \item Tout est branché sur les vraies données : dataset de référence pour le graphe, trajets V1 pour le glouton.
+  \item Prochaine étape : exploiter ces structures pour la prédiction.
+\end{itemize}
+\vspace{6pt}
+\centerline{\textbf{Questions~?}}
+\speaker{Phrase de clôture : la V2 ne dessine pas le réseau, elle le calcule --- et chaque résultat se vérifie à l'écran comme en test.}
+\end{frame}
+\end{document}
