@@ -1,0 +1,115 @@
+\documentclass[aspectratio=169]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[french]{babel}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetheme{Madrid}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\setbeamercolor{structure}{fg=graphite}
+\setbeamercolor{frametitle}{fg=graphite,bg=orYui!25}
+\newcommand{\mention}[1]{\texttt{#1}}
+\newcommand{\speaker}[1]{\note{\textbf{Dire~:} #1}}
+\title{Yui V3 : prédiction du retard}
+\subtitle{Modèles réellement entraînés, anomalies comparées : de la donnée synthétique tracée à la prédiction en direct}
+\author{RAKOTOMALALA Kiady Navalona Franky}
+\date{11 décembre 2026}
+\begin{document}
+\begin{frame}
+\titlepage
+\speaker{Bonjour. La V3 ajoute la prévision : quatre modèles sont réellement entraînés sous vos yeux, notés sur un jeu de test jamais vu par l'entraînement, et le meilleur répond en direct dans le formulaire.}
+\end{frame}
+\begin{frame}{La question métier}
+\begin{itemize}
+  \item Après décrire (V1) et calculer (V2), il reste à \textbf{prévoir} : ce trajet partira-t-il en retard, et de combien ?
+  \item Le retard dépend de l'heure (pointe 7h, 8h, 17h, 18h), de la durée prévue, de la ligne et du véhicule.
+  \item Réponse du projet : un \textbf{modèle entraîné et honnêtement noté}, pas une formule déclarée.
+\end{itemize}
+\speaker{Le mot clé est honnête : les données sont synthétiques, l'interface le dit partout, et le benchmark affiche même le modèle qui fait moins bien que la moyenne.}
+\end{frame}
+\begin{frame}{Les données : synthétiques, tracées, sans fuite}
+\begin{itemize}
+  \item 2 400 trajets générés (graine 42, reproductibles) depuis les codes lignes/véhicules de la base V1.
+  \item \textbf{Features} : ligne, véhicule, heure, jour, durée prévue, heure de pointe.
+  \item \textbf{La cible (le retard) n'entre jamais dans les features} : sinon le modèle tricherait en recopiant la réponse.
+  \item Split 80/20 seedé : 1 920 pour entraîner, 480 jamais vus pour noter.
+\end{itemize}
+\speaker{Si on vous demande « votre modèle a accès au retard ? » : non, et c'est vérifié par un test qui liste les colonnes du DataFrame.}
+\end{frame}
+\begin{frame}{Le benchmark, en direct}
+\begin{center}\includegraphics[width=0.92\textwidth]{screenshots/v3-predictive-studio.png}\end{center}
+\speaker{Regardez trois choses : le champion Linear Regression à 4,05 bat la baseline 5,11 ; le Decision Tree est pire que prédire la moyenne, R² négatif, et on l'affiche quand même ; chaque ligne du tableau est calculée au démarrage.}
+\end{frame}
+\begin{frame}{Pourquoi la régression linéaire gagne ici}
+\begin{itemize}
+  \item Le générateur est quasi linéaire : le retard croît avec la durée prévue et en heure de pointe.
+  \item Un modèle linéaire capture donc l'essentiel, sans surapprendre le bruit.
+  \item Sur des données réelles plus complexes, le classement pourrait changer : c'est pour cela qu'on \textbf{réentraîne et qu'on renote} au lieu de figer un champion.
+\end{itemize}
+\speaker{C'est une belle réponse aux questions du jury : un champion qui change selon les données est la preuve que l'entraînement est réel.}
+\end{frame}
+\begin{frame}{Prédire en direct}
+\begin{itemize}
+  \item Ligne, véhicule, heure, jour, durée prévue : quatre sélections et un bouton.
+  \item Le pipeline champion répond en minutes, avec le rappel « estimation synthétique » accolée au résultat.
+  \item Exemple du seed : L01, VH-201, 8h, 36 min prévues → \textbf{12,87 min} de retard prédit.
+\end{itemize}
+\speaker{Faites la prédiction en direct pendant la présentation : changez l'heure de 8h à 14h et montrez que le retard prédit chute, l'effet de la pointe est visible.}
+\end{frame}
+\begin{frame}{Trois détecteurs d'anomalies, pas un}
+\begin{itemize}
+  \item \textbf{Règles métier} : retard > 30 min (le seuil opérationnel).
+  \item \textbf{Seuil statistique} : écart à la moyenne supérieur à 18 min.
+  \item \textbf{Isolation Forest réel} : entraîné sur les features, détecte les profils inhabituels sans seuil fixé à la main.
+  \item Les \textbf{divergences} (différence symétrique) montrent les cas où les détecteurs ne sont pas d'accord : ce sont les cas à examiner.
+\end{itemize}
+\speaker{Le message : les règles restent la référence métier, le ML propose des candidats supplémentaires. Aucun des trois ne remplace les autres.}
+\end{frame}
+\begin{frame}{Le code en 3 fichiers}
+\begin{center}\small
+\begin{tabular}{@{}p{4.4cm}p{8.4cm}@{}}
+\toprule
+\textbf{Fichier} & \textbf{Ce que vous montrez} \\
+\midrule
+\mention{model/predictive.py} & génération, split, features, entraînement, métriques, anomalies \\
+\mention{controllers/predictive\_controller.py} & codes V1, entraînement au démarrage, mode dégradé sans sklearn \\
+\mention{app.py} & KPI réels, benchmark + graphique, formulaire, traçabilité \\
+\bottomrule
+\end{tabular}
+\end{center}
+\speaker{Montrez build_features d'abord : l'absence du retard dans les features est votre meilleure preuve d'honnêteté. Puis train_benchmark : le classement est calculé, pas écrit.}
+\end{frame}
+\begin{frame}{Et les étapes restantes ?}
+\begin{enumerate}
+  \item Données réelles ou hybrides (synthétique depuis les durées V1, colonne source tracée).
+  \item Split temporel sur données datées (passé contre futur).
+  \item Persistance du modèle et journal des métriques pour comparer les entraînements.
+  \item Réentraînement planifié avec alerte si la MAE se dégrade.
+  \item Explicabilité : pourquoi ce retard, feature par feature.
+\end{enumerate}
+\speaker{Cette feuille de route est dans la documentation normale V3, section 6. La présenter transforme une limite en programme de travail crédible.}
+\end{frame}
+\begin{frame}{Limites assumées}
+\begin{itemize}
+  \item Données synthétiques : les scores mesurent l'adéquation au générateur, pas au trafic réel.
+  \item Split aléatoire sur jeu sans dates ; un split temporel serait préférable sur données réelles.
+  \item Sans scikit-learn : mode dégradé baseline seule, affiché comme tel.
+\end{itemize}
+\speaker{Ne présentez jamais ces résultats comme des prévisions du trafic d'Antananarivo. La formulation honnête est dans l'interface elle-même, gardez-la.}
+\end{frame}
+\begin{frame}{Conclusion}
+\begin{itemize}
+  \item La V3 \textbf{entraîne, note sur du jamais-vu, et prédit} avec le vainqueur de cette notation.
+  \item Les anomalies comparent règles, statistique et Isolation Forest réel, divergences comprises.
+  \item Tout est traçable : graine, split, features sans la cible, métriques recalculées à chaque démarrage.
+\end{itemize}
+\vspace{6pt}
+\centerline{\textbf{Questions~?}}
+\speaker{Clôture : la V3 ne prétend pas connaître le trafic ; elle prouve une méthode d'entraînement et d'évaluation honnête, prête à recevoir de vraies données.}
+\end{frame}
+\end{document}

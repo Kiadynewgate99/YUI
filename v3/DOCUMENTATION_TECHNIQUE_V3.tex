@@ -1,0 +1,182 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage[left=2.2cm,right=2.2cm,top=2.4cm,bottom=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{titlesec}
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\definecolor{lilas}{HTML}{6D28D9}
+\definecolor{grisclair}{HTML}{F1EEE9}
+\hypersetup{colorlinks=true,linkcolor=graphite,urlcolor=lilas,pdftitle={Yui V3 : documentation technique},pdfauthor={RAKOTOMALALA Kiady Navalona Franky}}
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.15}
+\titleformat{\section}{\normalfont\Large\bfseries\raggedright}{\thesection\quad}{0em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\raggedright}{\thesubsection\quad}{0em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\emergencystretch}{3em}
+\sloppy
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,rulecolor=\color{gray!40},backgroundcolor=\color{grisclair},columns=fixed,xleftmargin=4pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Yui V3 : documentation technique}
+\fancyhead[R]{\small Pipeline, contrats, tests}
+\fancyfoot[C]{\small Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\newcommand{\mention}[1]{\texttt{#1}}
+\title{\textbf{Yui V3 : pipeline pr\'edictif\\[4pt]
+\large Documentation technique : fonctions, contrats, entra\^inement, tests}}
+\author{RAKOTOMALALA Kiady Navalona Franky}
+\date{11 d\'ecembre 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent\textbf{R\'esum\'e.} R\'ef\'erence d\'eveloppeur de la V3~: g\'en\'eration reproductible depuis
+les codes V1, features sans fuite (`\mention{delay}` exclu), split train/test seed\'e,
+quatre pipelines scikit-learn entra\^in\'es et not\'es sur le test (MAE/RMSE/R$^2$ calcul\'es),
+Isolation Forest r\'eel, pr\'ediction par le champion, mode d\'egrad\'e sans scikit-learn,
+et feuille de route technique des \'etapes restantes.
+\end{abstract}
+\tableofcontents
+\vspace{6pt}
+
+\section{Architecture V3}
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, font=\footnotesize, node distance=9mm,
+  boite/.style={draw=graphite, rounded corners=4pt, align=center, inner sep=5pt, text width=5.0cm},
+  boite2/.style={draw=graphite, rounded corners=4pt, align=center, inner sep=5pt, text width=3.6cm, fill=grisclair}]
+\node[boite] (app) {\textbf{\mention{app.py}} --- KPI, benchmark, formulaire, anomalies};
+\node[boite, below=of app] (ctrl) {\textbf{\mention{PredictiveController}} --- codes V1, entra\^inement, pr\'ediction};
+\node[boite, below left=of ctrl] (pred) {\textbf{\mention{model/predictive.py}}\\\small g\'en\'eration, split, features, mod\`eles};
+\node[boite2, below right=of ctrl] (v1) {\textbf{Repository V1 (MySQL)}\\\small codes lignes/v\'ehicules};
+\draw[->,thick] (app) -- (ctrl); \draw[->,thick] (ctrl) -- (pred); \draw[->,thick] (ctrl) -- (v1);
+\end{tikzpicture}
+\end{center}
+
+\noindent\textbf{Import paresseux~:} \mention{predictive.py} n'importe pandas/scikit-learn qu'\`a
+l'appel des fonctions concern\'ees~; le module (g\'en\'eration, m\'etriques, split, comparaison
+statistique) reste importable et testable sans scikit-learn.
+
+\section{Fonction par fonction (\mention{model/predictive.py})}
+
+\begin{center}\small
+\begin{longtable}{@{}p{3.8cm}p{6.2cm}p{3.2cm}@{}}
+\toprule
+\textbf{Fonction} & \textbf{Algorithme} & \textbf{Retour / erreurs} \\
+\midrule
+\endfirsthead
+\toprule \textbf{Fonction} & \textbf{Algorithme} & \textbf{Retour} \\ \midrule
+\endhead
+\mention{generate\_dataset} & \mention{Random(seed)} isol\'e~; heure tir\'ee dans 06-09/10-15/16-19, pointe (7,8,17,18) $+$8~min dur\'ee~; dur\'ee $\sim\mathcal{N}(28+\text{pointe},4)$ plancher~8~; retard $\sim\mathcal{N}(0{,}8\cdot\text{pointe}+0{,}18\cdot\text{dur\'ee},5)$ plancher~\mbox{$-4$}~; ligne/v\'ehicule tir\'es dans les listes fournies (d\'efaut L01..L12, VH-201..212). & liste de \mention{SyntheticTrip} \\
+\mention{mae} / \mention{rmse} / \mention{r2\_score} & Moyenne des erreurs absolues~; racine de la moyenne des carr\'es~; $1-\text{SS}_{res}/\text{SS}_{tot}$ (0 si d\'enominateur nul). & flottant arrondi, 0 sur vide \\
+\mention{baseline} & Pr\'edit la moyenne des retards du jeu fourni, not\'ee en MAE dessus. & MAE baseline \\
+\mention{split\_dataset} & Copie m\'elang\'ee par \mention{Random(seed)}, coupe \`a \mention{(1-test\_ratio)} (au moins 1 des deux c\^ot\'es). & (train, test) disjoints \\
+\mention{build\_features} & DataFrame pandas des seules features~: \mention{line, vehicle, hour, weekday, duration, is\_peak} --- \textbf{jamais \mention{delay}}. & DataFrame align\'e sur les lignes \\
+\mention{\_preprocessor} & \mention{ColumnTransformer}~: one-hot sur ligne/v\'ehicule (\mention{handle\_unknown='ignore'}), scaling ou passthrough sur le num\'erique. & transformateur scikit \\
+\mention{\_pipeline} & \mention{Pipeline(prep, regressor)}~--- le pr\'eprocesseur apprend sur le train, s'applique au test et \`a la pr\'ediction. & pipeline entra\^inable \\
+\mention{train\_benchmark} & Split $\rightarrow$ (1) baseline = moyenne du train, not\'ee sur le test~; (2) 4 pipelines entra\^in\'es, MAE/RMSE/R$^2$ sur le test~; (3) classement par MAE (Champion/Runner-up/Baseline) consomme le pipeline minimal. & dict complet (voir \S3) ; \mention{RuntimeError} si sklearn absent \\
+\mention{benchmark} & Adaptateur de compatibilit\'e~: \mention{train\_benchmark} projet\'e en tuples \mention{(nom, MAE, R$^2$, r\^ole)}. & liste de tuples \\
+\mention{predict\_delay} & Construit le DataFrame d'une ligne (m\^emes colonnes que \mention{build\_features}), pr\'edit, arrondit. & flottant (minutes) \\
+\mention{compare\_anomalies} & Moyenne pr\'ecalcul\'ee une fois $O(n)$~; ensembles r\`egles ($>30$) et seuil ($|x-\bar{x}|>18$)~; divergences $=$ diff\'erence sym\'etrique~; Isolation Forest en pipeline (pr\'eprocesseur sans scaling) \`a contamination 2~\%. & dict \mention{\{rules, ml, divergences, isolation\_forest\}} \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section{Contrat de \mention{train\_benchmark}}
+
+\begin{lstlisting}
+{
+  "results": [ {"name", "mae", "rmse", "r2", "role"}, ... ],  # baseline + 4 modeles
+  "champion": "Linear Regression",          # MAE minimale sur le TEST
+  "champion_model": Pipeline pretraine,     # utilisable tel quel par predict_delay
+  "baseline_mae": 5.11, "train_size": 1920, "test_size": 480, "seed": 42
+}
+\end{lstlisting}
+
+Propri\'et\'es garanties (test\'ees)~: un seul Champion~; champion $=$ MAE minimale~;
+champion $<$ baseline sur le seed de r\'ef\'erence~; tailles du split exactes.
+
+\section{Contr\^oleur (\mention{controllers/predictive\_controller.py})}
+
+\begin{center}\small
+\begin{longtable}{@{}p{4.4cm}p{8.6cm}@{}}
+\toprule
+\textbf{M\'ethode} & \textbf{Contrat} \\
+\midrule
+\mention{\_\_init\_\_(repo, n, seed)} & codes lignes/v\'ehicules du repository (V1 MySQL par d\'efaut, injectable en test)~; g\'en\`ere $n$ trajets~; entra\^ine~; en cas d'absence de scikit-learn~: mode d\'egrad\'e (\mention{error} renseign\'ee, baseline seule) \\
+\mention{summary()} & $n$, seed, nombres de lignes/v\'ehicules, tailles du split, baseline, champion + sa MAE, comparaison d'anomalies, erreur \'eventuelle \\
+\mention{predict(\dots)} & d\'el\`egue \`a \mention{predict\_delay} avec le champion~; l\`eve \mention{RuntimeError} en mode d\'egrad\'e \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+\section{Interface : flux de donn\'ees}
+
+\begin{enumerate}
+  \item KPI et tableau de benchmark lisent \mention{summary()}/\mention{results} --- aucun nombre dans la vue.
+  \item Le graphique MAE trie les r\'esultats et colorise le champion (m\^eme logique de r\^ole que le tableau).
+  \item Le formulaire construit \mention{(ligne, v\'ehicule, heure, jour, dur\'ee)} et appelle \mention{controller.predict}~; le r\'esultat s'affiche avec le rappel synth\'etique.
+  \item Le toggle de th\`eme reconstruit la page depuis le contr\^oleur \textbf{sans r\'eentra\^iner} (le pipeline champion est conserv\'e en m\'emoire).
+\end{enumerate}
+
+\section{Tests}
+
+\begin{center}\small
+\begin{tabular}{@{}p{6.2cm}p{6.6cm}@{}}
+\toprule
+\textbf{Test} & \textbf{Preuve} \\
+\midrule
+\mention{test\_reproducible\_dataset} / \mention{test\_dataset\_size} & m\^eme graine $\Rightarrow$ m\^eme dataset, taille exacte \\
+\mention{test\_split\_no\_overlap\_and\_sizes} & 80/20 disjoints et reproductibles \\
+\mention{test\_features\_exclude\_target} & \mention{delay} absent des features \\
+\mention{test\_train\_benchmark\_is\_real\_and\_beats\_baseline} & 4 mod\`eles r\'eels, champion = MAE min $< $ baseline \\
+\mention{test\_four\_models} & adaptateur ~: baseline + 4 mod\`eles calcul\'es \\
+\mention{test\_predict\_delay\_returns\_finite\_value} & pr\'ediction dans une plage plausible \\
+\mention{test\_compare\_divergences\_is\_symmetric\_difference} & cas construit~: r\`egles $\{0\}$, seuil $\{0,1,3\}$, divergences $=2$ \\
+\mention{test\_rule\_ml\_comparison} / \mention{test\_baseline\_positive} & contrats historiques conserv\'es \\
+\mention{test\_prediction\_form\_returns\_estimate} (UI) & clic r\'eel sur Pr\'edire $\rightarrow$ valeur affich\'ee \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Les tests d\'ependant de scikit-learn sont \mention{importorskip}~: sans la biblioth\`eque,
+la suite passe en mode r\'eduit (6 pass\'es, 4 skipp\'es~; v\'erifi\'e sur le Python syst\`eme).
+
+\section{\'Etapes techniques restantes pour la V3}\label{sec:etapes-tech}
+
+\begin{enumerate}
+  \item \textbf{Split temporel} sur donn\'ees dat\'ees (entrainement sur le pass\'e, test sur le futur) en remplacement du tirage al\'eatoire d\`es que les trajets portent une date.
+  \item \textbf{Persistance}~: s\'erialiser le champion (\mention{pickle}) + un journal JSON des m\'etriques (graine, $n$, split, versions) pour rejouer et comparer les entra\^inements.
+  \item \textbf{Donn\'ees hybrides}~: g\'en\'erer le synth\'etique \emph{depuis} les dur\'ees r\'eelles V1 (m\'edianes par ligne) avec colonne \mention{source} trac\'ee en base.
+  \item \textbf{Validation crois\'ee} pour le r\'eglages des hyperparam\`etres (GB/RF) au lieu des valeurs fixes document\'ees.
+  \item \textbf{Explicabilit\'e}~: coefficients du mod\`ele lin\'eaire ou contributions SHAP affich\'ees avec la pr\'ediction.
+  \item \textbf{Calibrage}~: intervalle de pr\'ediction par quantiles des r\'esidus du test.
+  \item \textbf{Entra\^inement asynchrone~:} d\'eplacer l'entra\^inement (quelques secondes sur 2~400 lignes) hors du thread UI via \mention{QThread}, avec progression --- aujourd'hui le splash attend la fin de la construction de la fen\^etre.
+\end{enumerate}
+
+\section{Limites techniques}
+
+\begin{itemize}
+  \item Le split al\'eatoire suppose des lignes ind\'ependantes~; avec des donn\'ees temporelles r\'eelles, il surestimerait la performance (fuite temporelle \`a corriger par le split dat\'e).
+  \item \mention{contamination=0.02} d'Isolation Forest fixe la proportion d'anomalies \`a~2~\% par construction~: le compteur est donc ~48 sur 2~400, \`a interpr\'eter comme capacitaire, pas comme un taux observ\'e.
+  \item L'encodage one-hot sur ligne/v\'ehicule ignore les valeurs inconnues \`a la pr\'ediction (\mention{handle\_unknown}) --- une nouvelle ligne pr\'edite tombe sur la moyenne des autres.
+\end{itemize}
+
+\end{document}

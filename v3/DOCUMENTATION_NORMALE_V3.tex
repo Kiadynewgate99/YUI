@@ -1,0 +1,168 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[french]{babel}
+\usepackage[left=2.2cm,right=2.2cm,top=2.4cm,bottom=2.2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\usepackage{titlesec}
+\definecolor{graphite}{HTML}{292524}
+\definecolor{orYui}{HTML}{B98A1F}
+\definecolor{lilas}{HTML}{6D28D9}
+\definecolor{grisclair}{HTML}{F1EEE9}
+\hypersetup{colorlinks=true,linkcolor=graphite,urlcolor=lilas,pdftitle={Yui V3 : documentation normale},pdfauthor={RAKOTOMALALA Kiady Navalona Franky}}
+\captionsetup{font=small,labelfont=bf}
+\setlist[itemize]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=1pt,topsep=3pt}
+\renewcommand{\arraystretch}{1.15}
+\titleformat{\section}{\normalfont\Large\bfseries\raggedright}{\thesection\quad}{0em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries\raggedright}{\thesubsection\quad}{0em}{}
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\setlength{\emergencystretch}{3em}
+\sloppy
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Yui V3 : documentation normale}
+\fancyhead[R]{\small Pr\'ediction et anomalies}
+\fancyfoot[C]{\small Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\newcommand{\mention}[1]{\texttt{#1}}
+\title{\textbf{Yui V3 : pr\'ediction du retard et anomalies\\[4pt]
+\large Documentation normale : fonctionnement, m\'etiers, interactions, sc\'enarios, \'etapes restantes}}
+\author{RAKOTOMALALA Kiady Navalona Franky}
+\date{11 d\'ecembre 2026}
+\begin{document}
+\maketitle
+\begin{abstract}
+\noindent\textbf{R\'esum\'e.} La V3 ajoute la \textbf{pr\'evision} \`a l'analyse~: quatre mod\`eles de
+r\'egression sont \textbf{r\'eellement entra\^in\'es} sur un jeu synth\'etique trac\'e (2~400 trajets
+g\'en\'er\'es depuis les codes lignes/v\'ehicules de la base V1, graine fixe), \'evalu\'es sur un jeu
+de test jamais vu \`a l'entra\^inement, et le meilleur d'entre eux r\'epond en direct dans un
+formulaire. Les anomalies comparent trois familles honn\^etes~: r\`egles m\'etier, seuil
+statistique, et Isolation Forest r\'eel. Aucun chiffre n'est d\'eclar\'e~: tout est calcul\'e,
+et l'interface rappelle partout que les donn\'ees sont synth\'etiques.
+\end{abstract}
+\tableofcontents
+\vspace{6pt}
+
+\section{\protect \`A quoi sert la V3}
+
+Apr\`es d\'ecrire (V1) et calculer (V2), la V3 \textbf{pr\'evoit}~: \og ce trajet, avec cette
+dur\'ee pr\'evue, \`a cette heure, partira-t-il avec combien de retard~?\fg{} et \og quelles
+anomalies les r\`egles classiques ne voient-elles pas~?\fg{} Public vis\'e~: l'analyste qui
+pr\'epare la journ\'ee et veut une estimation chiffr\'ee, pas une impression.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\textwidth]{screenshots/v3-predictive-studio.png}
+\caption{Studio pr\'edictif V3~: KPI r\'eels, benchmark entra\^in\'e, graphique des MAE.}
+\end{figure}
+
+\section{Les m\'etiers de la V3}
+
+\subsection{Les donn\'ees : synth\'etiques, trac\'ees, sans fuite}
+
+\begin{itemize}
+  \item \textbf{G\'en\'eration}~: 2~400 trajets fictifs reproductibles (graine 42), construits \`a partir des codes lignes/v\'ehicules lus dans la base V1 (12 lignes, 12 v\'ehicules). Les heures de pointe (7h, 8h, 17h, 18h) y d\'egradent dur\'ee et retard, comme dans le r\'eel.
+  \item \textbf{Features (entr\'ees du mod\`ele)}~: ligne, v\'ehicule, heure, jour de semaine, dur\'ee pr\'evue, indicateur d'heure de pointe.
+  \item \textbf{Cible}~: le retard \`a l'arriv\'ee. Elle n'entre \textbf{jamais} dans les features~: pr\'edire le retard avec le retard serait tricher (fuite de donn\'ees, le pi\`ege classique du S12).
+  \item \textbf{Split}~: 80~\% pour entra\^iner (1~920), 20~\% pour tester (480), tirage seed\'e sans recouvrement.
+\end{itemize}
+
+\subsection{Les mod\`eles et leurs notes}
+
+Quatre r\'egressions de r\'ef\'erence, toutes not\'ees sur le \emph{m\^eme} jeu de test avec les
+m\^emes m\'etriques (MAE et RMSE en minutes, R$^2$ sans unit\'e) :
+
+\begin{center}\small
+\begin{tabular}{@{}p{4.2cm}rrr p{2.4cm}@{}}
+\toprule
+\textbf{Mod\`ele} & \textbf{MAE} & \textbf{RMSE} & \textbf{R$^2$} & \textbf{R\^ole} \\
+\midrule
+Baseline (moyenne du train) & 5,11 & 6,32 & 0,000 & R\'ef\'erence \\
+Linear Regression & \textbf{4,05} & 5,02 & 0,367 & Champion \\
+Gradient Boosting & 4,19 & 5,18 & 0,326 & Runner-up \\
+Random Forest & 4,26 & 5,31 & 0,294 & Baseline \\
+Decision Tree & 5,58 & 6,89 & -0,191 & Baseline \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\noindent Lecture m\'etier~: le champion est la r\'egression lin\'eaire --- coh\'erent, le g\'en\'erateur
+est essentiellement lin\'eaire (d\'ependance \`a la dur\'ee et \`a la pointe). Il \textbf{bat la baseline}
+de plus d'une minute d'erreur moyenne~: c'est le test qui prouve que le mod\`ele a appris quelque
+chose. L'arbre seul est pire que pr\'edire la moyenne (R$^2$ n\'egatif)~: le tableau le montre
+sans le cacher.
+
+\subsection{Les anomalies : trois d\'etecteurs}
+
+\begin{center}\small
+\begin{tabular}{@{}p{3.6cm}p{5.6cm}p{3.8cm}@{}}
+\toprule
+\textbf{D\'etecteur} & \textbf{D\'efinition} & \textbf{Sens m\'etier} \\
+\midrule
+R\`egles m\'etier & retard $>30$~min & seuil op\'erationnel (coh\'erent RG-ANO-02 V1) \\
+Seuil statistique & $|$retard $-$ moyenne$| > 18$~min & \'ecart inhabituel \`a la distribution \\
+Isolation Forest & mod\`ele entra\^in\'e sur les features (2~\% de contamination) & anomalies multivari\'ees sans seuil fix\'e \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Les \textbf{divergences} entre r\`egles et seuil statistique sont la taille de leur diff\'erence
+sym\'etrique (les cas sur lesquels ils ne sont pas d'accord)~: ce sont les cas \`a examiner en
+premier, pas un simple \'ecart de compteurs.
+
+\section{Interactions}
+
+\begin{enumerate}
+  \item \textbf{Lire le benchmark~:} tableau complet MAE/RMSE/R$^2$/r\^ole + graphique des MAE tri\'ees, champion en or. Aucun chiffre cod\'e en dur~: tout vient de l'entra\^inement du d\'emarrage.
+  \item \textbf{Pr\'edire~:} choisir ligne, v\'ehicule, heure, jour, dur\'ee pr\'evue, cliquer \og Pr\'edire\fg{} $\rightarrow$ retard estim\'e du champion, avec le rappel \og estimation synth\'etique\fg.
+  \item \textbf{Comparer les d\'etecteurs~:} quatre cartes (r\`egles, seuil, Isolation Forest, divergences) sur le m\^eme jeu.
+  \item \textbf{V\'erifier la tra\c cabilit\'e~:} section Donn\'ees (source synth\'etique, graine, split, liste des features, note trafic r\'eel).
+  \item \textbf{Mode d\'egrad\'e~:} sans scikit-learn install\'e, un bandeau l'explique, la baseline seule s'affiche, et la pr\'ediction refuse proprement --- jamais de fausses m\'etriques.
+\end{enumerate}
+
+\section{Sc\'enarios d'usage}
+
+\subsection{Sc\'enario A --- \og Ce trajet de 8h va-t-il \^etre en retard~? \fg}
+
+L01, VH-201, 8h, mardi, dur\'ee pr\'evue 36~min $\rightarrow$ \textbf{12,87~min} de retard pr\'edit (mod\`ele champion, donn\'ees synth\'etiques). L'exploitant compare avec le seuil op\'erationnel de 30~min~: pas d'alerte pr\'evue, mais au-del\`a du seuil de ponctualit\'e de 10~min.
+
+\subsection{Sc\'enario B --- \og Quel mod\`ele croire~? \fg}
+
+Le benchmark r\'epond par les faits~: la r\'egression lin\'eaire gagne parce que le g\'en\'erateur est quasi lin\'eaire~; sur des donn\'ees r\'eelles, le classement pourrait s'inverser --- c'est pr\'ecis\'ement pour cela qu'on entra\^ine et qu'on note sur un test jamais vu, plut\^ot que de d\'eclarer un vainqueur.
+
+\subsection{Sc\'enario C --- \og Qu'est-ce que les r\`egles ne voient pas~? \fg}
+
+Les divergences r\`egles/seuil (4 cas sur le seed~42) et les 48 anomalies Isolation Forest montrent des profils inhabituels (combinaisons heure$\times$dur\'ee$\times$ligne) que le seuil de 30~min ne d\'etecte pas. L'analyste examine ces cas avant de durcir les r\`egles.
+
+\section{Etapes encore \`a compl\'eter pour la V3}\label{sec:etapes}
+
+\begin{enumerate}
+  \item \textbf{Donn\'ees r\'eelles ou semi-r\'eelles~:} brancher l'entra\^inement sur les trajets V1-\-augment\'es (dur\'ees r\'eelles) plut\^ot que le synth\'etique pur, ou hybrider avec une colonne source explicite.
+  \item \textbf{Split temporel~:} sur donn\'ees dat\'ees, s\'eparer par date (pass\'e $\rightarrow$ futur) plut\^ot qu'en tirage al\'eatoire, pour mesurer la vraie capacit\'e de pr\'evision.
+  \item \textbf{Persistance du mod\`ele et des m\'etriques~:} sauvegarder le pipeline champion et un journal m\'etriques dat\'e (version des donn\'ees, graine, scores) pour comparer les entrainements dans le temps.
+  \item \textbf{Ré-entra\^inement planifi\'e~:} d\'eclencher un r\'efit p\'eriodique (nouvelle semaine de donn\'ees) avec alerte si la MAE de test d\'egrade.
+  \item \textbf{Explicabilit\'e~:} ajouter une contribution par feature \`a la pr\'ediction (poids du mod\`ele lin\'eaire ou valeurs SHAP) pour r\'epondre \`a \og pourquoi ce retard~?\fg.
+  \item \textbf{Calibrage~:} afficher un intervalle de confiance autour de la pr\'ediction (quantiles des r\'esidus du test) plut\^ot qu'une valeur ponctuelle.
+  \item \textbf{R\'eglage des hyperparam\`etres~:} validation crois\'ee pour Gradient Boosting/Random Forest au lieu des valeurs par d\'efaut document\'ees.
+\end{enumerate}
+
+\section{Limites}
+
+\begin{itemize}
+  \item Donn\'ees synth\'etiques~: les scores mesurent l'ad\'equation au g\'en\'erateur, pas au trafic r\'eel d'Antananarivo.
+  \item Le g\'en\'erateur est simple (gaussiennes, pointe fixe)~: les relations apprises sont celles qu'on y a mises.
+  \item Sans scikit-learn, la V3 fonctionne en mode d\'egrad\'e baseline --- honn\^ete, mais sans pr\'ediction.
+\end{itemize}
+
+\end{document}
