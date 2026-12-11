@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🚍 Yui — Urban Transport Analytics & Optimization System
+# 🚍 Yui : Urban Transport Analytics & Optimization System
 
 **Système d'analyse et d'optimisation d'un réseau de transport urbain**
 *Gestion opérationnelle · Algorithmique de graphe · Intelligence prédictive*
