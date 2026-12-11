@@ -64,7 +64,7 @@ v1/
 │   ├── splash.py           # écran de démarrage non bloquant
 │   └── status_style.py     # libellés des statuts
 ├── tests/                  # unitaires (mémoire), UI headless, intégration MySQL
-├── docs/                   # documentation LaTeX (sources .tex + PDF compilés)
+├── docs/                   # documentation LaTeX (sources .tex ; PDF non versionnés)
 └── screenshots/            # captures d'écran
 ```
 

@@ -10,6 +10,9 @@ dist/
 # Configuration locale (secrets) — ne jamais committer
 .env
 
+# PDF compilés — les sources LaTeX (.tex) sont versionnées, pas les PDF générés
+*.pdf
+
 # Editeurs / systeme
 .idea/
 .vscode/

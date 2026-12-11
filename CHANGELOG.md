@@ -14,6 +14,15 @@ Le projet progresse par versions successives, chacune adossée à la précédent
 
 ---
 
+## [Non publié]
+
+### Retrait
+
+- Retrait des 11 PDF compilés du dépôt distant (sources LaTeX `.tex` conservées) ;
+  motif `*.pdf` ajouté au `.gitignore` pour ne pas les reversionner.
+
+---
+
 ## [1.0.0] — 2026-12-11 · V3 Intelligence (finale)
 
 ### Ajouts
@@ -38,7 +47,7 @@ Le projet progresse par versions successives, chacune adossée à la précédent
 
 ### Documentation
 
-- Présentation, documentation normale et documentation technique V3 (LaTeX + PDF).
+- Présentation, documentation normale et documentation technique V3 (LaTeX).
 
 ---
 
@@ -64,7 +73,7 @@ Le projet progresse par versions successives, chacune adossée à la précédent
 
 ### Documentation
 
-- Présentation, documentation normale et documentation technique V2 (LaTeX + PDF).
+- Présentation, documentation normale et documentation technique V2 (LaTeX).
 
 ---
 
@@ -97,7 +106,7 @@ Le projet progresse par versions successives, chacune adossée à la précédent
 ### Documentation
 
 - Documentation technique, documentation V1, explications détaillées,
-  présentation du projet et aléas/solutions (LaTeX + PDF), README par version.
+  présentation du projet et aléas/solutions (LaTeX), README par version.
 
 ---
 

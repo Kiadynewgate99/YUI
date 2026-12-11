@@ -288,7 +288,7 @@ UTAS_TEST_MYSQL=1 UTAS_DB_NAME=utas_test python3 -m pytest v1/tests/test_mysql_r
 
 ## 📚 Documentation
 
-Chaque version est livrée avec son README détaillé et sa documentation LaTeX (sources `.tex` + PDF compilés) :
+Chaque version est livrée avec son README détaillé et sa documentation LaTeX (sources `.tex` ; PDF compilés générés localement, non versionnés) :
 
 | Version | README | Documents |
 |:---:|:---|:---|
